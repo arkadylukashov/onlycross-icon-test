@@ -28,9 +28,11 @@
     .logo.live { overflow: visible; background: none; border-color: transparent; }
     .logo.live img { visibility: hidden; }
     .logo canvas { position: absolute; left: -121px; top: -121px; width: 360px; height: 360px; pointer-events: none; }
-    button[data-key="fx"] { font: 600 13px -apple-system, sans-serif; }
-    .middle { display: flex; gap: 6px; }
-    @media (max-width: 480px) {
+    button[data-key="fx"] { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; width: 44px; height: 66px; font: 600 12px -apple-system, sans-serif; }
+    button[data-key="fx"] canvas { width: 40px; height: 40px; opacity: .55; }
+    button[data-key="fx"][aria-pressed="true"] canvas { opacity: 1; }
+    .middle { display: flex; align-items: center; gap: 6px; }
+    @media (max-width: 620px) {
       .controls { flex-wrap: wrap; row-gap: 10px; }
       .middle { order: -1; width: 100%; justify-content: center; }
     }
@@ -52,6 +54,7 @@
       <button data-key="fx" data-value="3" aria-label="Fashion коллаж">3</button>
       <button data-key="fx" data-value="4" aria-label="Объём">4</button>
       <button data-key="fx" data-value="5" aria-label="Телевизор">5</button>
+      <button data-key="fx" data-value="6" aria-label="Fashion коллаж в движении">6</button>
     </div>
     <div class="segmented">
       <button class="play" aria-label="Запустить эффект" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="icon-play" d="M8 5v14l11-7z"/><path class="icon-pause" d="M9 5v14M15 5v14"/></svg></button>
@@ -112,6 +115,7 @@
         // 3: fashion — иконка режется на ламели, они волной переворачиваются и меняют расцветку
         // 3: fashion — иконка становится куском атласа: ткань колышется, по складкам идёт лайм и фиолет
         // 3: fashion — журнальный коллаж: полосы газетного набора и штрихкодов, смазы и спектральные засветы
+        float motion = 0.; // 1 у шестого эффекта
         vec3 spectrum(float t) {
           t = clamp(t, 0., 1.) * 4.;
           vec3 c = mix(purple, vec3(.05, .55, 1.), clamp(t, 0., 1.));
@@ -138,20 +142,23 @@
           float side = r2 > .5 ? 1. : -1.;
           float cx = .5 + side * (.18 + r3 * .46) + (1. - e) * side * .35 + (mouse.x - .5) * (r3 - .3) * .45 * power;
           float half_ = .1 + rnd(vec2(r2, row)) * .38;
+          // в шестом полосы не стоят после щелчка, а всё время едут вбок
+          cx += motion * side * (fract(time * (.22 + r3 * .4) + r2) - .5) * .75;
+          float run = motion * time * side * (.08 + r1 * .2);
           float dx = (st.x - cx) / half_;
           if (abs(dx) > 1.) return vec4(0.);
           float kind = rnd(vec2(row + k, seed + 12.));
           float lines = rnd(vec2(floor(st.y * 190.), row + k));
           if (kind < .44) {
             // вырезка из набора: чёрное на белом или наоборот, один край уходит в смаз
-            float t = texture2D(paper, vec2(st.x * .23 + r2 + k * .17, (st.y + r3 * .02) * .47 + r1 * 3.)).r;
+            float t = texture2D(paper, vec2(st.x * .23 + r2 + k * .17 - run, (st.y + r3 * .02) * .47 + r1 * 3.)).r;
             if (r3 > .62) t = 1. - t;
             float fade = smoothstep(1., .35, dx * side);
             t = mix(lines * .8, t * .9, fade);
             return vec4(vec3(t), mix(step(.35, lines) * smoothstep(1., .75, abs(dx)), 1., fade));
           }
           if (kind < .66) {
-            vec3 c = spectrum(dx * .5 * side + .5 + (lines - .5) * .12);
+            vec3 c = spectrum(mix(dx * .5 * side + .5, abs(fract(dx * .4 - run * 3.) * 2. - 1.), motion) + (lines - .5) * .12);
             float al = smoothstep(1., .1, abs(dx)) * (.55 + .45 * lines);
             return vec4(c * (.75 + .5 * lines), al);
           }
@@ -168,6 +175,17 @@
           float g = smoothstep(0., 1., clamp(power + exp(-age * 1.3) * 1.1 + kick * .8, 0., 1.));
           float fine = floor(st.y * 120.);
           vec2 p = st;
+          if (motion > .5) {
+            // ритм: надпись дышит, качается и режется на куски, которые разъезжаются и собираются
+            float punch = pow(1. - fract(time * 1.5), 4.);
+            p = .5 + (p - .5) * (1. - (.05 * sin(time * 1.9) + .13 * punch) * g);
+            p += vec2(.035 * sin(time * 1.3), .028 * sin(time * 2.4)) * g;
+            float part = floor(st.y * 8.), beat = time * 2.1 + rnd(vec2(part, 3.)) * .35, n = floor(beat);
+            float ease = 1. - pow(1. - min(fract(beat) * 2.4, 1.), 3.);
+            float from = (rnd(vec2(part, n - 1.)) - .5) * step(.55, rnd(vec2(n - 1., part)));
+            float to = (rnd(vec2(part, n)) - .5) * step(.55, rnd(vec2(n, part)));
+            p.x += (mix(from, to, ease) * .3 + sin(st.y * 11. + time * 5.) * .016) * g;
+          }
           p.x += (rnd(vec2(fine, floor(time * 9.))) - .5) * .018 * g * step(.55, rnd(vec2(floor(st.y * 14.), floor(time * 2.))));
           vec2 base = icon(p);
           float w = smoothstep(.2, .8, texture2D(tex, clamp(p, 0., 1.)).r) * base.y;
@@ -379,6 +397,7 @@
         void main() {
           vec2 st = (uv - .5) * 3. + .5;
           if (mode < 1.5) { gl_FragColor = soft(st); return; }
+          if (mode > 5.5) { motion = 1.; gl_FragColor = fashion(st); return; }
           if (mode > 4.5) { gl_FragColor = tv(st); return; }
           if (mode > 3.5) { gl_FragColor = solid(st); return; }
           if (mode > 2.5) { gl_FragColor = fashion(st); return; }
@@ -478,17 +497,36 @@
       }
       // в покое иконка иногда дёргается сама
       function twitch() {
-        if (['2', '3'].includes(document.documentElement.dataset.fx)) { kick = .35 + Math.random() * .5; wake() }
+        if (['2', '3', '6'].includes(document.documentElement.dataset.fx)) { kick = .35 + Math.random() * .5; wake() }
         setTimeout(twitch, 1800 + Math.random() * 3200)
       }
       document.querySelector('.controls').addEventListener('click', (e) => {
         if (!canvas.isConnected) return
         // при выборе варианта сразу показываем его в деле
-        if (e.target.closest('[data-key="fx"]')) { burst = now(); wake(); autoplay() } else if (!frame) rest()
+        if (e.target.closest('[data-key="fx"]')) { burst = now(); wake(); autoplay() }
+        else { if (e.target.closest('[data-key]')) thumbs(); if (!frame) rest() }
       })
+      // превью под цифрами: кадр каждого эффекта, снятый тем же шейдером
+      const shots = [...document.querySelectorAll('button[data-key="fx"]')].map((button) => {
+        const c = document.createElement('canvas'); c.width = c.height = 96; c.setAttribute('aria-hidden', 'true'); button.append(c)
+        return [+button.dataset.value, c.getContext('2d')]
+      })
+      const poses = { 1: [.5, .62, .25], 2: [.5, .6, .3], 3: [.62, .55, 9], 4: [.86, .22, 9], 5: [.5, .5, 9], 6: [.4, .6, 9] }
+      function thumbs() {
+        look()
+        const side = canvas.width, from = side * (1 - .35) / 3, crop = side * 1.7 / 3
+        for (const [mode, ctx] of shots) {
+          const [mx, my, age] = poses[mode], t = mode === 6 ? 7.82 : 3.37
+          gl.uniform1f(u.mode, mode); gl.uniform2f(u.mouse, mx, my); gl.uniform2f(u.vel, .012, 0)
+          gl.uniform1f(u.power, 1); gl.uniform1f(u.kick, 0); gl.uniform1f(u.time, t); gl.uniform1f(u.burst, t - age)
+          gl.drawArrays(gl.TRIANGLES, 0, 3)
+          ctx.clearRect(0, 0, 96, 96); ctx.drawImage(canvas, from, from, crop, crop, 0, 0, 96, 96)
+        }
+        look(); gl.uniform2f(u.mouse, ...pos)
+      }
       function autoplay() {
         const play = document.querySelector('.play')
-        if (document.documentElement.dataset.fx === '5' && play.getAttribute('aria-pressed') !== 'true') play.click()
+        if (['5', '6'].includes(document.documentElement.dataset.fx) && play.getAttribute('aria-pressed') !== 'true') play.click()
       }
       const wake = () => { frame ||= requestAnimationFrame(draw) }
       function move(e) {
@@ -512,7 +550,7 @@
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, img)
         for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v)
         newsprint()
-        box.append(canvas); box.classList.add('live'); rest(); setTimeout(twitch, 1200); setTimeout(autoplay, 300)
+        box.append(canvas); box.classList.add('live'); thumbs(); rest(); setTimeout(twitch, 1200); setTimeout(autoplay, 300)
       }
       // вторая текстура: плотный мелкий набор и штрихкоды для коллажа
       function newsprint() {
