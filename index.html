@@ -49,7 +49,7 @@
     <div class="segmented">
       <button data-key="fx" data-value="1" aria-label="Лёгкий глитч">1</button>
       <button data-key="fx" data-value="2" aria-label="Жёсткий глитч">2</button>
-      <button data-key="fx" data-value="3" aria-label="Fashion шёлк">3</button>
+      <button data-key="fx" data-value="3" aria-label="Fashion коллаж">3</button>
       <button data-key="fx" data-value="4" aria-label="Объём">4</button>
     </div>
     <div class="segmented">
@@ -82,7 +82,7 @@
       if (!gl) return
       const vs = 'attribute vec2 p; varying vec2 uv; void main() { uv = vec2(p.x * .5 + .5, .5 - p.y * .5); gl_Position = vec4(p, 0., 1.); }'
       const fs = `precision highp float;
-        varying vec2 uv; uniform sampler2D tex; uniform vec2 mouse, vel; uniform float power, time, burst, kick, corner, dark, mode;
+        varying vec2 uv; uniform sampler2D tex, paper; uniform vec2 mouse, vel; uniform float power, time, burst, kick, corner, dark, mode;
         float rnd(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
         // квадрат иконки в точке p: цвет и покрытие
         vec2 icon(vec2 p) {
@@ -110,48 +110,83 @@
         const vec3 lime = vec3(.776, .957, .196), purple = vec3(.482, .271, 1.);
         // 3: fashion — иконка режется на ламели, они волной переворачиваются и меняют расцветку
         // 3: fashion — иконка становится куском атласа: ткань колышется, по складкам идёт лайм и фиолет
-        float cloth(vec2 p, float g) {
-          vec2 w = p + .09 * vec2(sin(p.y * 5.3 + time * .9), sin(p.x * 4.1 - time * .7));
-          float h = sin(dot(w, vec2(7.5, 4.2)) - time * 2.1) * .55
-                  + sin(dot(w, vec2(-3.1, 9.4)) - time * 1.4 + 1.7) * .27
-                  + sin(dot(w, vec2(15., 6.5)) - time * 2.9) * .09;
-          // ткань прихватили пальцами: бугор под курсором и расходящиеся от него складки
-          vec2 d = p - mouse; float r = length(d);
-          h += exp(-r * r * 11.) * 1.3 * power;
-          h += sin(atan(d.y, d.x) * 7. + sin(r * 9. - time)) * exp(-pow((r - .3) * 3.6, 2.)) * .32 * power;
-          float age = time - burst;
-          h += sin((r - age * .9) * 20.) * exp(-pow((r - age * .9) * 4., 2.)) * exp(-age * 1.5) * 1.1;
-          return h * .055 * g;
+        // 3: fashion — журнальный коллаж: полосы газетного набора и штрихкодов, смазы и спектральные засветы
+        vec3 spectrum(float t) {
+          t = clamp(t, 0., 1.) * 4.;
+          vec3 c = mix(purple, vec3(.05, .55, 1.), clamp(t, 0., 1.));
+          c = mix(c, lime, clamp(t - 1., 0., 1.));
+          c = mix(c, vec3(1., .72, .08), clamp(t - 2., 0., 1.));
+          return mix(c, vec3(1., .13, .22), clamp(t - 3., 0., 1.));
         }
+        float streak(vec2 p, float len) {
+          float v = 0.;
+          for (int i = 0; i < 14; i++) {
+            float x = p.x - len * float(i) / 13.;
+            if (x > 0. && x < 1. && p.y > 0. && p.y < 1.) v += texture2D(tex, vec2(x, p.y)).r * (1. - float(i) / 16.);
+          }
+          return v / 7.5;
+        }
+        // один слой полос: n рядов на высоту иконки, density — как часто ряд занят
+        vec4 strips(vec2 st, float n, float seed, float density, float g) {
+          float row = floor(st.y * n + seed);
+          float clock = time * (.9 + rnd(vec2(row, seed)) * 1.1) + rnd(vec2(row, seed + 1.)) * 9.;
+          float k = floor(clock), e = 1. - pow(1. - min(fract(clock) * 3.5, 1.), 4.);
+          float r1 = rnd(vec2(row + seed * 31., k)), r2 = rnd(vec2(row + seed * 17., k + 4.)), r3 = rnd(vec2(row + seed * 7., k + 8.));
+          float edge = smoothstep(.62, .3, abs((row + .5 - seed) / n - .5) - .12);
+          if (r1 > density * g * (.35 + .65 * edge) || st.y < -.16 || st.y > 1.16) return vec4(0.);
+          float side = r2 > .5 ? 1. : -1.;
+          float cx = .5 + side * (.18 + r3 * .46) + (1. - e) * side * .35 + (mouse.x - .5) * (r3 - .3) * .45 * power;
+          float half_ = .1 + rnd(vec2(r2, row)) * .38;
+          float dx = (st.x - cx) / half_;
+          if (abs(dx) > 1.) return vec4(0.);
+          float kind = rnd(vec2(row + k, seed + 12.));
+          float lines = rnd(vec2(floor(st.y * 190.), row + k));
+          if (kind < .44) {
+            // вырезка из набора: чёрное на белом или наоборот, один край уходит в смаз
+            float t = texture2D(paper, vec2(st.x * .23 + r2 + k * .17, (st.y + r3 * .02) * .47 + r1 * 3.)).r;
+            if (r3 > .62) t = 1. - t;
+            float fade = smoothstep(1., .35, dx * side);
+            t = mix(lines * .8, t * .9, fade);
+            return vec4(vec3(t), mix(step(.35, lines) * smoothstep(1., .75, abs(dx)), 1., fade));
+          }
+          if (kind < .66) {
+            vec3 c = spectrum(dx * .5 * side + .5 + (lines - .5) * .12);
+            float al = smoothstep(1., .1, abs(dx)) * (.55 + .45 * lines);
+            return vec4(c * (.75 + .5 * lines), al);
+          }
+          if (kind < .86) {
+            float v = streak(vec2(st.x - side * (.08 + r3 * .2), st.y), side * (.25 + r2 * .35)) * (.6 + .8 * lines);
+            float al = smoothstep(1., .4, abs(dx));
+            return vec4(vec3(min(v, 1.)), al * smoothstep(.02, .2, v));
+          }
+          return vec4(vec3(0.), 1.);
+        }
+        void lay(inout vec4 acc, vec4 c) { acc = vec4(c.rgb * c.a, c.a) + acc * (1. - c.a); }
         vec4 fashion(vec2 st) {
           float age = time - burst;
-          float g = smoothstep(0., 1., clamp(power + exp(-age * 1.2) + kick * .5, 0., 1.));
-          vec2 k = vec2(.006, 0.);
-          float h = cloth(st, g);
-          vec2 slope = vec2(cloth(st + k.xy, g) - cloth(st - k.xy, g), cloth(st + k.yx, g) - cloth(st - k.yx, g)) / (2. * k.x);
-          // ближние участки крупнее, склоны смещают рисунок — так же колышется и край
-          vec2 q = (st - .5) / (1. + h * .9) + .5 + slope * .045;
-          vec2 base = icon(q);
-          if (base.y <= 0.) {
-            float sh = icon(q - vec2(.03, .09) * g).y * .28 * g * (1. - dark);
-            return vec4(0., 0., 0., sh);
-          }
-          vec3 n = normalize(vec3(-slope * .85, 1.));
-          vec3 L = normalize(vec3(-.55, -.65, .52));
-          float diff = dot(n, L) - L.z;
-          float spec = pow(max(dot(reflect(-L, n), vec3(0., 0., 1.)), 0.), 9.);
-          float rim = pow(max(dot(reflect(-normalize(vec3(.75, .45, .45)), n), vec3(0., 0., 1.)), 0.), 7.);
-          float w = smoothstep(.3, .7, texture2D(tex, clamp(q, 0., 1.)).r);
-          vec3 satin = vec3(.012, .008, .025) + purple * (smoothstep(-.35, .45, diff) * .5 + spec * .85);
-          satin = mix(satin, lime, smoothstep(.25, .95, rim) * .9);
-          satin += vec3(.9, .85, 1.) * pow(spec, 5.) * .55;
-          vec3 print_ = vec3(.9) + diff * .75 + spec * .2;
-          print_ = mix(print_, lime, smoothstep(.2, .9, rim) * .75);
-          // переплетение нитей
-          satin *= 1. + sin((q.x + q.y) * 520.) * .045;
-          vec3 col = mix(satin, print_, w);
-          col = mix(vec3(base.x), clamp(col, 0., 1.), smoothstep(0., .5, g));
-          return vec4(col * base.y, base.y);
+          float g = smoothstep(0., 1., clamp(power + exp(-age * 1.3) * 1.1 + kick * .8, 0., 1.));
+          float fine = floor(st.y * 120.);
+          vec2 p = st;
+          p.x += (rnd(vec2(fine, floor(time * 9.))) - .5) * .018 * g * step(.55, rnd(vec2(floor(st.y * 14.), floor(time * 2.))));
+          vec2 base = icon(p);
+          float w = smoothstep(.2, .8, texture2D(tex, clamp(p, 0., 1.)).r) * base.y;
+          // серебро: буквы получают объёмную тональность, по ним проходит узкая радужная щель
+          vec3 silver = vec3(.99 - .38 * smoothstep(.35, .95, p.y) + (rnd(st * 520.) - .5) * .22);
+          float slit = exp(-pow((p.y - .55 - (p.x - .5) * .5 - sin(time * .7) * .2 - (mouse.y - .5) * .35) * 11., 2.));
+          silver = mix(silver, spectrum(p.x * 1.1 - .05), slit * .9);
+          vec3 ground = vec3(base.x * (1. - w));
+          vec3 col = mix(vec3(base.x), mix(ground, silver, w), g);
+          vec4 acc = vec4(col * base.y, base.y);
+          float tail = streak(p - vec2(.04, 0.), .5) * (1. - w) * step(.5, rnd(vec2(floor(st.y * 34.), floor(time * 3.))));
+          lay(acc, vec4(vec3(.75), clamp(tail, 0., 1.) * g * .8));
+          // крупные полосы не заходят на середину надписи, мелкие проходят где угодно
+          vec4 big = strips(st, 11., .37, .75, g);
+          big.a *= 1. - .93 * smoothstep(.5, .2, length((st - vec2(.5, .6)) * vec2(.85, 1.35)));
+          lay(acc, big);
+          lay(acc, strips(st, 23., .81, .36, g));
+          vec4 thin = strips(st, 58., .13, .2, g); thin.a *= .85;
+          lay(acc, thin);
+          return acc;
         }
         // 4: объём — крупная карточка со слоями: мягкий свет, точечная сетка, неоновые буквы над поверхностью
         float letter(vec2 p) {
@@ -279,7 +314,7 @@
       gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer())
       gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW)
       gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0)
-      const u = Object.fromEntries(['mouse', 'vel', 'power', 'time', 'burst', 'kick', 'corner', 'dark', 'mode'].map((n) => [n, gl.getUniformLocation(prog, n)]))
+      const u = Object.fromEntries(['mouse', 'vel', 'power', 'time', 'burst', 'kick', 'corner', 'dark', 'mode', 'paper'].map((n) => [n, gl.getUniformLocation(prog, n)]))
       let target = [.5, .5], pos = [.5, .5], vel = [0, 0], power = 0, hover = false, burst = -10, frame = 0, kick = 0
       const now = () => performance.now() / 1000
       // play: эффект идёт сам, курсор ездит по кругу и время от времени «кликает»
@@ -356,7 +391,30 @@
         gl.bindTexture(gl.TEXTURE_2D, gl.createTexture())
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, img)
         for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v)
+        newsprint()
         box.append(canvas); box.classList.add('live'); rest(); setTimeout(twitch, 1200)
+      }
+      // вторая текстура: плотный мелкий набор и штрихкоды для коллажа
+      function newsprint() {
+        const c = document.createElement('canvas'); c.width = 1024; c.height = 512
+        const x = c.getContext('2d'), words = ['ONLYCROSS', 'SS27', 'ARCHIVE', 'EDITION', 'No.07', 'SNEAKER', 'ISSUE', '0000', 'PARIS', 'SEOUL', 'DROP', '/07']
+        const pick = () => words[Math.random() * words.length | 0]
+        x.fillStyle = '#e9e9e9'; x.fillRect(0, 0, 1024, 512)
+        x.fillStyle = '#0a0a0a'; x.textBaseline = 'top'
+        for (let y = 2; y < 512;) {
+          const big = Math.random() < .12, h = big ? 22 : Math.random() < .35 ? 14 : 8
+          if (!big && Math.random() < .2) {
+            for (let i = 0; i < 1024;) { const w = 1 + Math.random() * 5 | 0; x.fillRect(i, y, w, h); i += w + 1 + (Math.random() * 4 | 0) }
+          } else {
+            x.font = `${big ? 800 : 600} ${h + 1}px Helvetica, Arial, sans-serif`
+            for (let i = 0; i < 1024;) { const t = pick(); x.fillText(t, i, y); i += x.measureText(t).width + 6 }
+          }
+          y += h + 3
+        }
+        gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, gl.createTexture())
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, c)
+        for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.REPEAT], [gl.TEXTURE_WRAP_T, gl.REPEAT]]) gl.texParameteri(gl.TEXTURE_2D, k, v)
+        gl.uniform1i(u.paper, 1); gl.activeTexture(gl.TEXTURE0)
       }
       img.decode().then(init)
     })()
