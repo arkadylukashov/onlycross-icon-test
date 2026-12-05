@@ -15,21 +15,21 @@
     :root[data-theme="dark"] { --bg: #000; --track: #101012; --on: #232326; --text: #a1a1aa; --muted: #4a4a50; --border: #3a3a3c; }
     html, body { height: 100%; margin: 0; background: var(--bg); font-family: -apple-system, sans-serif; }
     body { display: flex; align-items: center; justify-content: center; }
-    .logo { width: 120px; height: 120px; box-sizing: border-box; border: 1px solid var(--border); background: #000; overflow: hidden; }
-    .logo img { display: block; width: 100%; height: 100%; }
-    :root[data-corners="round"] .logo { border-radius: 27px; }
-    .controls { position: fixed; left: 20px; right: 20px; bottom: calc(16px + env(safe-area-inset-bottom)); display: flex; justify-content: space-between; }
+    body { overflow: hidden; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+    .logo { position: relative; width: calc(var(--r) * 1.22); fill: var(--ink); }
+    .glass { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+    :root { --r: min(36vw, 24vh, 200px); --ink: #000; }
+    :root[data-theme="dark"] { --ink: #fff; }
+    .controls { z-index: 1; position: fixed; left: 20px; right: 20px; bottom: calc(16px + env(safe-area-inset-bottom)); display: flex; justify-content: space-between; }
     .segmented { display: flex; gap: 2px; padding: 2px; border-radius: 10px; background: var(--track); }
     button { display: grid; place-items: center; width: 36px; height: 32px; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--muted); cursor: pointer; }
     button[aria-pressed="true"] { background: var(--on); color: var(--text); }
     svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
     body { touch-action: none; overflow: hidden; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
-    .metal { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-    .controls { z-index: 1; }
   </style>
 </head>
 <body>
-  <div class="logo"><img src="icon-512.png" alt="Onlycross"></div>
+  <svg class="logo" viewBox="6.2 22 52.4 33.4" role="img" aria-label="Onlycross" style="height:auto;stroke:none;fill:var(--ink)"><path fill-rule="evenodd" d="m33.147 22.367-.083.217v14.833l.083.084h3.988l.121-.084.027-.166V22.584l-.148-.217zm-20.769 3.858-1.163.117-.498.152-.332.026-1.163.487-.997.718-.723.859-.487 1-.063.333-.101.167-.047.5-.125.5-.013 1.5.165 1.166.136.334.04.333.493 1 .726.834.996.738 1.163.482.498.068.332.113 1.662.145 1.661-.156.333-.125.498-.069 1.163-.5.831-.611.704-.752.539-1 .31-1 .163-1.667-.16-1.5-.31-1-.53-1-.716-.758-.83-.622-1.164-.5-.498-.065-.333-.12-1.495-.151zm14.954-.005-.997.132-.997.373-.997.664-.498.548-.095-.187-.148-.666-.033-.5-.056-.062-3.323-.033-.18.095.035 10.833.145.084 3.987-.004.08-.08.02-6.5.141-.5.324-.5.598-.417.499-.053.664.094.333.281.254.428.144.667.004 6.5.096.084h3.988l.121-.084v-7l-.053-1.167-.158-.666-.374-.834-.402-.5-.63-.524-.332-.17-.665-.214-.997-.136zm10.8.269-.086.095.016.166 4.245 10.667-.116.5-.346.5-.556.34-.166.072-2.16.033-.055.055-.027 2.5.082.084.332.118.997.197 1.994.003.498-.145.333-.033.83-.344.831-.623.685-.757.55-.833.339-.667.646-1.5 1.538-4.333.108-.167.562-1.667.11-.166.378-1.167.291-.667.38-1.166.291-.667.049-.333-.112-.09-.166-.005h-3.655l-.166.011-.077.084-.184.833-.135.333-.041.334-.446 1.5-.04.333-.134.333-.04.334-.445 1.5-.043.333-.133.334-.038.333-.238.496-2.022-6.996-.138-.095zm-25.92 2.761-.332.1-.498.409-.236.325-.173.5-.053 1 .053 1.833.174.5.256.334.477.391.498.167.831.018.499-.157.332-.173.402-.413.175-.334.17-.666-.021-2.334-.15-.5-.17-.333-.572-.53-.665-.22-.83.012zm.166 14.642-1.163.117-.498.151-.332.027-1.163.487-.997.718-.723.858-.354.667-.196.667-.101.166-.19 1.167.033 1.667.313 1.5.493 1 .726.833.996.739 1.163.481.498.069.332.113 1.662.145 1.661-.145.499-.14.332-.027.997-.357.83-.476.5-.437.563-.631.338-.667.168-.5.024-.334.104-.333.037-.666-.072-.105-.166-.037-3.655.011-.085.13-.2.834-.38.46-.166.122-.332.171-.831.162-.498-.005-.665-.213-.449-.364-.274-.333-.183-.5-.05-2 .049-.834.173-.5.244-.333.49-.4.498-.172.831.007.665.177.367.221.37.5.178.834.082.081 3.821.002.206-.083.024-.167-.16-1.166-.231-.667-.503-.802-.831-.776-.83-.484-.998-.346-.665-.147-1.661-.164zm13.957-.012-.83.164-.665.3-.665.587-.332.536-.211-.55-.065-.666-.056-.062-3.323-.033-.18.095v10.666l.035.167.145.083 3.987-.003.08-.08.01-5.167.164-.833.155-.334.19-.333.232-.228.498-.297.997-.192 1.33-.018.136-.098.043-.167v-3.166l-.18-.225-.996-.176zm7.477.017-1.163.117-.498.15-.333.032-.83.336-.167.119-.166.036-.766.564-.802.833-.484.833-.168.5-.157.5-.049.667-.111.5-.015.666.16 1.5.134.334.04.333.2.5.46.834.62.666.938.722 1.163.488.499.065.332.122 1.661.15 1.662-.148.332-.122.499-.065 1.163-.487.76-.558.813-.834.492-.833.332-1 .037-.5.121-.5-.006-1.333-.165-1.167-.135-.333-.043-.334-.498-1-.741-.833-.967-.735-1.163-.486-.333-.032-.498-.152-1.495-.148zm12.13.01-1.33.15-1.163.335-.665.298-.664.5-.218.227-.329.5-.29.834-.074.833.055.833.146.5.168.334.542.573.664.493.166.032.499.26.664.208.333.035.332.125.498.049.333.113 1.329.203.332.13.333.044.332.154.244.247.005.334-.11.166-.305.247-.665.155-.83-.005-.665-.18-.333-.177-.202-.206-.158-.334-.055-.333-.083-.084h-3.655l-.18.084-.038.166.178 1 .477.834.393.391.665.519.997.475.498.158.499.067.332.121 1.662.149 1.993-.173 1.164-.3.83-.357.665-.49.377-.393.31-.5.199-.5.172-1.334-.156-1-.224-.5-.346-.435-.332-.298-.498-.35-.665-.317-1.163-.327-2.326-.361-.831-.212-.332-.208-.092-.158.004-.334.254-.245.498-.163.997.007.499.195.166.126.217.247.049.333.066.077 3.655.026.167-.015.081-.088-.056-.833-.276-.667-.499-.666-.746-.564-.166-.035-.498-.276-1.33-.36-1.495-.15zm11.796-.005-1.33.145-1.162.319-.167.121-.498.19-.754.574-.58.833-.224.666-.006 1.667.326.834.46.5.778.575.498.19.167.12.332.056.166.093 1.662.36 1.329.207.332.129.332.048.333.158.216.23v.334l-.383.4-.664.164-.83.004-.665-.169-.333-.166-.239-.233-.171-.334-.017-.333-.071-.072-3.656-.011-.166.02-.063.063-.013.166.028.5.141.5.341.667.73.725.664.47.665.255.166.115.498.155.333.032.498.152 1.662.143 1.827-.154 1.33-.326.83-.379.83-.636.564-.885.037-.334.144-.333.035-1-.05-.833-.168-.5-.192-.334-.37-.403-.664-.505-.498-.191-.166-.119-1.163-.333-1.496-.215-1.661-.343-.377-.224-.14-.333.23-.334.453-.203.997-.045.498.163.333.199.242.387.008.166.082.099 3.655.005.231-.104-.04-.5-.17-.666-.124-.334-.561-.721-.665-.485-.83-.37-1.164-.322-1.495-.152zm-23.926 2.953-.498.184-.167.121-.41.424-.171.333-.166.667.011 2.333.155.5.171.334.41.418.665.292.83.036.665-.197.459-.383.264-.333.193-.667.035-1.666-.048-1-.177-.5-.259-.334-.467-.393-.498-.174z"/></svg>
   <div class="controls">
     <div class="segmented">
       <button data-key="corners" data-value="round" aria-label="Скругление"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="6"/></svg></button>
@@ -55,69 +55,66 @@
   </script>
   <script>
     ;(() => {
-      const box = document.querySelector('.logo'), img = box.querySelector('img'), canvas = document.createElement('canvas')
-      const gl = canvas.getContext('webgl', { antialias: false })
+      const logo = document.querySelector('.logo'), canvas = document.createElement('canvas')
+      const gl = canvas.getContext('webgl', { antialias: true })
       if (!gl) return
-      const N = 7
-      const vs = 'attribute vec2 p; void main() { gl_Position = vec4(p, 0., 1.); }'
-      const fs = `precision highp float;
-        uniform sampler2D tex; uniform vec2 center, res; uniform float unit, corner, dark, power, time, age;
-        uniform vec3 drop[${N}]; uniform vec2 hit;
-        float smin(float a, float b, float k) { float h = clamp(.5 + .5 * (b - a) / k, 0., 1.); return mix(b, a, h) - k * h * (1. - h); }
-        float ripple(vec2 p) { float r = length(p - hit); return exp(-pow((r - age * 2.4) * 5., 2.)) * exp(-age * 2.) * sin((r - age * 2.4) * 22.); }
-        vec2 warp(vec2 p) {
-          vec2 q = p;
-          for (int i = 0; i < ${N}; i++) { vec2 d = p - drop[i].xy; q -= drop[i].xy * exp(-dot(d, d) * 3.) * .22 * power; }
-          q += vec2(sin(p.y * 5. + time * 2.3), cos(p.x * 4.3 + time * 1.9)) * .045 * power;
-          return q + normalize(p - hit + .001) * ripple(p) * .09;
+      const vs = `precision highp float;
+        attribute vec3 a; uniform float time, k, energy, age; uniform vec2 scale; uniform vec3 pull, hit;
+        varying vec3 vn, vp;
+        vec4 perm(vec4 x) { return mod((x * 34. + 1.) * x, 289.); }
+        float noise(vec3 v) {
+          vec3 i = floor(v + dot(v, vec3(1. / 3.))), x0 = v - i + dot(i, vec3(1. / 6.));
+          vec3 g = step(x0.yzx, x0), l = 1. - g, i1 = min(g, l.zxy), i2 = max(g, l.zxy);
+          vec3 x1 = x0 - i1 + 1. / 6., x2 = x0 - i2 + 1. / 3., x3 = x0 - .5;
+          i = mod(i, 289.);
+          vec4 p = perm(perm(perm(i.z + vec4(0., i1.z, i2.z, 1.)) + i.y + vec4(0., i1.y, i2.y, 1.)) + i.x + vec4(0., i1.x, i2.x, 1.));
+          vec4 j = p - 49. * floor(p / 49.), x_ = floor(j / 7.), y_ = floor(j - 7. * x_);
+          vec4 x = (x_ * 2. + .5) / 7. - 1., y = (y_ * 2. + .5) / 7. - 1., h = 1. - abs(x) - abs(y);
+          vec4 b0 = vec4(x.xy, y.xy), b1 = vec4(x.zw, y.zw), sh = -step(h, vec4(0.));
+          vec4 a0 = b0.xzyw + (floor(b0) * 2. + 1.).xzyw * sh.xxyy, a1 = b1.xzyw + (floor(b1) * 2. + 1.).xzyw * sh.zzww;
+          vec3 p0 = vec3(a0.xy, h.x), p1 = vec3(a0.zw, h.y), p2 = vec3(a1.xy, h.z), p3 = vec3(a1.zw, h.w);
+          vec4 m = max(.6 - vec4(dot(x0, x0), dot(x1, x1), dot(x2, x2), dot(x3, x3)), 0.); m *= m;
+          return 42. * dot(m * m, vec4(dot(p0, x0), dot(p1, x1), dot(p2, x2), dot(p3, x3)));
         }
-        float shape(vec2 p) {
-          vec2 w = mix(p, warp(p), .6);
-          vec2 d = abs(w) - 1. + corner;
-          float s = length(max(d, 0.)) + min(max(d.x, d.y), 0.) - corner;
-          for (int i = 0; i < ${N}; i++) if (drop[i].z > .005) s = smin(s, length(p - drop[i].xy) - drop[i].z, .42 * power + .001);
-          return s - ripple(p) * .05;
-        }
-        float ink(vec2 p) {
-          vec2 q = warp(p); if (max(abs(q.x), abs(q.y)) > 1.) return 0.;
-          return texture2D(tex, q * .5 + .5).r;
-        }
-        float height(vec2 p) {
-          float b = clamp(-shape(p) / .32, 0., 1.);
-          float l = ink(p) * .4;
-          for (int i = 0; i < 8; i++) { float a = float(i) * .785398; vec2 o = vec2(cos(a), sin(a)); l += ink(p + o * .022) * .05 + ink(p + o * .045) * .025; }
-          float swell = sin(p.x * 3.1 + time * 1.7) * sin(p.y * 3.7 - time * 1.3) * .045;
-          return sqrt(b * (2. - b)) * .24 + l * .075 + swell * b - ripple(p) * .07 * b;
-        }
-        vec3 env(vec3 r) {
-          float y = -r.y + r.x * .25;
-          vec3 c = mix(vec3(.04, .05, .07), vec3(.42, .47, .55), smoothstep(-.9, -.05, y));
-          c = mix(c, vec3(.07, .08, .1), smoothstep(-.02, .06, y));
-          c = mix(c, vec3(.95, .97, 1.), smoothstep(.12, .75, y));
-          c += vec3(1.) * pow(max(0., 1. - abs(r.x - .55) * 4.), 3.) * .8;
-          c += vec3(.5, .65, .9) * pow(max(0., 1. - abs(r.x + .7) * 5.), 2.) * .6;
-          return c;
+        vec3 surface(vec3 n) {
+          vec3 q = pow(abs(n), vec3(k));
+          float r = pow(q.x + q.y + q.z, -1. / k);
+          float t = time * .22;
+          vec3 w = n + .35 * vec3(noise(n * 1.1 + t), noise(n * 1.1 - t + 7.), noise(n * 1.1 + t * .7 + 13.));
+          float big = noise(w * 1.15 + vec3(0., t, 0.)) * .15;
+          float mask = smoothstep(.05, .75, noise(n * 1.4 - vec3(t * .8, 0., t * .5) + 3.));
+          float fold = pow(1. - abs(noise(w * vec3(2.2, 3.6, 2.2) + t * 1.3)), 5.) * mask * (.075 + energy * .07);
+          float near = exp(-(1. - dot(n, pull / max(length(pull), .001))) * 7.) * length(pull);
+          float c = acos(clamp(dot(n, hit), -1., 1.));
+          float wave = sin((c - age * 3.2) * 17.) * exp(-pow((c - age * 3.2) * 2.6, 2.)) * exp(-age * 1.6) * .07;
+          return n * (r + big + fold + near * .34 + wave + noise(w * 4.5 + t * 4.) * near * .08);
         }
         void main() {
-          vec2 p = (vec2(gl_FragCoord.x, res.y - gl_FragCoord.y) - center) / unit;
-          float s = shape(p), px = 1.5 / unit;
-          float alpha = 1. - smoothstep(-px, px, s);
-          float shadow = exp(-max(s, 0.) * 7.) * .28 * power * (1. - dark);
-          if (alpha <= 0.) { gl_FragColor = vec4(0., 0., 0., shadow); return; }
-          vec3 flatCol = vec3(ink(p));
-          flatCol = mix(flatCol, vec3(.227, .227, .235), dark * smoothstep(-2.4 / unit - px, -2.4 / unit, s));
-          float m = smoothstep(0., .6, max(power, exp(-age * 1.6)));
-          vec3 col = flatCol;
-          if (m > .001) {
-            float e = .018, h = height(p);
-            vec3 n = normalize(vec3(h - height(p + vec2(e, 0.)), h - height(p + vec2(0., e)), e));
-            vec3 r = reflect(vec3(0., 0., -1.), n);
-            vec3 metal = env(r) * mix(.62, 1.12, ink(p));
-            metal += pow(1. - n.z, 3.) * vec3(.45, .55, .7);
-            metal += pow(max(dot(r, normalize(vec3(-.5, -.6, .65))), 0.), 40.);
-            col = mix(flatCol, metal, m);
-          }
-          gl_FragColor = vec4(col * alpha, alpha + shadow * (1. - alpha));
+          vec3 n = normalize(a), t = normalize(cross(n, abs(n.y) < .9 ? vec3(0., 1., 0.) : vec3(1., 0., 0.))), b = cross(n, t);
+          vec3 p = surface(n);
+          vn = normalize(cross(surface(normalize(n + t * .012)) - p, surface(normalize(n + b * .012)) - p));
+          vp = p;
+          gl_Position = vec4(p.xy * scale / (1. - p.z * .12), 0., 1.);
+        }`
+      const fs = `precision highp float;
+        uniform float dark; varying vec3 vn, vp;
+        float strip(vec3 r, vec3 dir, float w, float len) {
+          vec3 d = normalize(dir), side = normalize(cross(d, vec3(0., 0., 1.) + d.yzx * .3));
+          return smoothstep(w, w * .25, abs(dot(r, side))) * smoothstep(len, 1., dot(r, d));
+        }
+        void main() {
+          vec3 n = normalize(vn), v = vec3(0., 0., 1.);
+          if (n.z < 0.) n = -n;
+          vec3 r = reflect(-v, n);
+          float f = pow(1. - clamp(n.z, 0., 1.), 2.6);
+          float light = strip(r, vec3(-.8, .5, -.2), .34, .25) + strip(r, vec3(.9, .15, -.35), .16, .35) * .8
+            + strip(r, vec3(.1, -.95, -.25), .22, .45) * .6 + strip(r, vec3(.3, .75, .55), .06, .8) * .7;
+          float i = f * .5 + light * (.06 + f * .95) + pow(f, 4.) * .35;
+          i = clamp(i, 0., 1.);
+          vec3 film = .5 + .5 * cos(6.283 * (f * 1.4 + vp.y * .25 + vec3(0., .33, .67)));
+          vec3 base = mix(vec3(.04, .045, .06), vec3(1.), dark);
+          vec3 col = mix(base, film, .16 * (1. - i * .6));
+          gl_FragColor = vec4(col * i, i);
         }`
       const prog = gl.createProgram()
       for (const [type, src] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) {
@@ -128,82 +125,74 @@
       gl.linkProgram(prog)
       if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) return console.warn(gl.getProgramInfoLog(prog))
       gl.useProgram(prog)
-      gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer())
-      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW)
-      gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0)
-      const u = Object.fromEntries(['center', 'res', 'unit', 'corner', 'dark', 'power', 'time', 'age', 'drop', 'hit'].map((n) => [n, gl.getUniformLocation(prog, n)]))
-      // капли: цепочка на пружинах от центра квадрата к курсору
-      const drops = Array.from({ length: N }, () => ({ x: 0, y: 0, vx: 0, vy: 0 })), data = new Float32Array(N * 3)
-      let target = [0, 0], hit = [0, 0], hover = false, held = false, power = 0, burst = -100, frame = 0
-      const now = () => performance.now() / 1000
-      function geometry() {
-        const r = box.getBoundingClientRect()
-        return { x: r.x + r.width / 2, y: r.y + r.height / 2, half: r.width / 2 }
-      }
-      function render() {
-        const t = now(), g = geometry(), k = canvas.width / innerWidth
-        let energy = 0, prev = { x: 0, y: 0 }
-        drops.forEach((d, i) => {
-          const share = (i + 1) / N
-          const wob = hover ? .08 : 0
-          const tx = hover ? target[0] * share * .5 + prev.x * .5 + (i ? 0 : target[0] * .1) + Math.sin(t * 2.7 + i * 1.9) * wob : 0
-          const ty = hover ? target[1] * share * .5 + prev.y * .5 + (i ? 0 : target[1] * .1) + Math.cos(t * 2.2 + i * 2.6) * wob : 0
-          const stiff = .11 - share * .045
-          d.vx = (d.vx + (tx - d.x) * stiff) * .82; d.vy = (d.vy + (ty - d.y) * stiff) * .82
-          d.x += d.vx; d.y += d.vy; prev = d
-          energy += Math.abs(d.vx) + Math.abs(d.vy) + Math.abs(d.x) * .01 + Math.abs(d.y) * .01
-          const size = i === N - 1 ? .34 : .36 - share * .2
-          data.set([d.x, d.y, size * Math.min(1, power * 1.4)], i * 3)
-        })
-        power += ((hover ? 1 : 0) - power) * (hover ? .08 : .035)
-        gl.uniform2f(u.res, canvas.width, canvas.height); gl.uniform2f(u.center, g.x * k, g.y * k)
-        gl.uniform1f(u.unit, g.half * k)
-        gl.uniform1f(u.corner, document.documentElement.dataset.corners === 'round' ? 27 / 60 : .002)
-        gl.uniform1f(u.dark, document.documentElement.dataset.theme === 'dark' ? 1 : 0)
-        gl.uniform1f(u.power, power); gl.uniform1f(u.time, t % 600); gl.uniform1f(u.age, Math.min(t - burst, 100))
-        gl.uniform2f(u.hit, ...hit); gl.uniform3fv(u.drop, data)
-        gl.clear(gl.COLOR_BUFFER_BIT); gl.drawArrays(gl.TRIANGLES, 0, 3)
-        return hover || power > .002 || energy > .004 || t - burst < 4
-      }
-      function loop() {
-        if (render()) { frame = requestAnimationFrame(loop); return }
-        frame = 0; power = 0; burst = -100; drops.forEach((d) => Object.assign(d, { x: 0, y: 0, vx: 0, vy: 0 })); data.fill(0); render()
-      }
-      const wake = () => { frame ||= requestAnimationFrame(loop) }
+      // сфера из шести граней куба, чтобы сетка была равномерной
+      const S = 80, verts = [], idx = []
+      let count = 0
+      const faces = [[0, 1, 2, 1], [0, 1, 2, -1], [1, 2, 0, 1], [1, 2, 0, -1], [2, 0, 1, 1], [2, 0, 1, -1]]
+      const buffers = faces.map(([i, j, m, sign]) => {
+        const v = [], e = []
+        for (let y = 0; y <= S; y++) for (let x = 0; x <= S; x++) {
+          const p = [0, 0, 0]
+          p[i] = Math.tan((x / S - .5) * Math.PI / 2); p[j] = Math.tan((y / S - .5) * Math.PI / 2) * sign; p[m] = sign
+          v.push(...p)
+          if (x < S && y < S) { const o = y * (S + 1) + x; e.push(o, o + 1, o + S + 1, o + 1, o + S + 2, o + S + 1) }
+        }
+        const vb = gl.createBuffer(), ib = gl.createBuffer()
+        gl.bindBuffer(gl.ARRAY_BUFFER, vb); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(v), gl.STATIC_DRAW)
+        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(e), gl.STATIC_DRAW)
+        count = e.length
+        return [vb, ib]
+      })
+      gl.enableVertexAttribArray(0)
+      gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA)
+      const u = Object.fromEntries(['time', 'k', 'energy', 'age', 'scale', 'pull', 'hit', 'dark'].map((n) => [n, gl.getUniformLocation(prog, n)]))
+      let target = [0, 0, 0], pull = [0, 0, 0], vel = [0, 0, 0], hit = [0, 0, 1], energy = 0, burst = -100, k = 2.5, time = 0, last = performance.now()
       function point(e) {
-        const g = geometry()
-        return [(e.clientX - g.x) / g.half, (e.clientY - g.y) / g.half]
+        const r = logo.getBoundingClientRect(), R = r.width / 1.22
+        return [(e.clientX - r.x - r.width / 2) / R, -(e.clientY - r.y - r.height / 2) / R]
+      }
+      function direction([x, y]) {
+        const l = Math.hypot(x, y), c = Math.min(l, .96) / (l || 1)
+        return [x * c, y * c, Math.sqrt(1 - (x * c) ** 2 - (y * c) ** 2)]
       }
       function move(e) {
-        const p = point(e), far = Math.hypot(...p)
-        const onControls = e.target.closest?.('.controls')
-        hover = !onControls && (held || (e.pointerType === 'mouse' && far < (hover ? 4.5 : 1.7)))
-        const limit = Math.min(1, 3 / (far || 1))
-        target = [p[0] * limit, p[1] * limit]
-        wake()
+        const p = point(e), far = Math.hypot(...p), amount = e.target.closest?.('.controls') ? 0 : Math.max(0, Math.min(1, (2.2 - far) / .9))
+        const next = direction(p).map((v) => v * amount)
+        energy = Math.min(1, energy + Math.hypot(next[0] - target[0], next[1] - target[1]) * .35)
+        target = next
       }
-      const release = (e) => { held = false; if (e.pointerType !== 'mouse') hover = false; wake() }
+      const leave = () => { target = [0, 0, 0] }
       addEventListener('pointermove', move)
       addEventListener('pointerdown', (e) => {
-        if (e.target.closest?.('.controls') || Math.hypot(...point(e)) > 1.7) return
-        held = true; hit = point(e); burst = now(); move(e)
+        if (e.target.closest('.controls')) return
+        move(e)
+        if (Math.hypot(...point(e)) < 1.5) { hit = direction(point(e)); burst = time; energy = 1 }
       })
-      addEventListener('pointerup', release)
-      addEventListener('pointercancel', release)
-      document.documentElement.addEventListener('pointerleave', () => { hover = false; held = false; wake() })
-      document.querySelector('.controls').addEventListener('click', wake)
-      function resize() {
-        const k = Math.min(devicePixelRatio, 2)
-        canvas.width = Math.round(innerWidth * k); canvas.height = Math.round(innerHeight * k)
-        gl.viewport(0, 0, canvas.width, canvas.height); wake()
+      addEventListener('pointerup', (e) => { if (e.pointerType !== 'mouse') leave() })
+      addEventListener('pointercancel', leave)
+      document.documentElement.addEventListener('pointerleave', leave)
+      function draw(now) {
+        const dt = Math.min(.05, (now - last) / 1000); last = now
+        time += dt * (1 + energy * 1.6)
+        const ratio = Math.min(devicePixelRatio, 2), w = Math.round(innerWidth * ratio), h = Math.round(innerHeight * ratio)
+        if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; gl.viewport(0, 0, w, h) }
+        pull.forEach((v, i) => { vel[i] = (vel[i] + (target[i] - v) * .07) * .86; pull[i] = v + vel[i] })
+        energy *= .965
+        const root = document.documentElement.dataset
+        k += ((root.corners === 'round' ? 2.5 : 5.5) - k) * .08
+        const R = logo.getBoundingClientRect().width / 1.22
+        gl.uniform2f(u.scale, 2 * R / innerWidth, 2 * R / innerHeight)
+        gl.uniform1f(u.time, time); gl.uniform1f(u.k, k); gl.uniform1f(u.energy, energy); gl.uniform1f(u.age, Math.min(100, time - burst))
+        gl.uniform3fv(u.pull, pull); gl.uniform3fv(u.hit, hit); gl.uniform1f(u.dark, root.theme === 'dark' ? 1 : 0)
+        gl.clear(gl.COLOR_BUFFER_BIT)
+        for (const [vb, ib] of buffers) {
+          gl.bindBuffer(gl.ARRAY_BUFFER, vb); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0)
+          gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.drawElements(gl.TRIANGLES, count, gl.UNSIGNED_SHORT, 0)
+        }
+        requestAnimationFrame(draw)
       }
-      img.decode().then(() => {
-        gl.bindTexture(gl.TEXTURE_2D, gl.createTexture())
-        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, img)
-        for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v)
-        canvas.className = 'metal'; document.body.append(canvas); box.style.visibility = 'hidden'
-        addEventListener('resize', resize); resize()
-      })
+      canvas.className = 'glass'; document.body.append(canvas)
+      requestAnimationFrame(draw)
     })()
   </script>
 </body>
