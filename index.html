@@ -23,6 +23,9 @@
     button { display: grid; place-items: center; width: 36px; height: 32px; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--muted); cursor: pointer; }
     button[aria-pressed="true"] { background: var(--on); color: var(--text); }
     svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+    .logo { position: relative; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+    .logo img { pointer-events: none; }
+    .logo canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
   </style>
 </head>
 <body>
@@ -49,6 +52,76 @@
     set('theme', localStorage.getItem('theme') || 'dark')
     set('corners', localStorage.getItem('corners') || 'round')
     buttons.forEach((b) => b.addEventListener('click', () => set(b.dataset.key, b.dataset.value)))
+  </script>
+  <script>
+    ;(() => {
+      const box = document.querySelector('.logo'), img = box.querySelector('img'), canvas = document.createElement('canvas')
+      const gl = canvas.getContext('webgl', { antialias: false })
+      if (!gl) return
+      const vs = 'attribute vec2 p; varying vec2 uv; void main() { uv = vec2(p.x * .5 + .5, .5 - p.y * .5); gl_Position = vec4(p, 0., 1.); }'
+      const fs = `precision mediump float;
+        varying vec2 uv; uniform sampler2D tex; uniform vec2 mouse, vel; uniform float power, time, burst;
+        void main() {
+          vec2 d = uv - mouse; float r = length(d); vec2 dir = d / max(r, .001);
+          float lens = exp(-r * r * 14.) * power;
+          float wave = sin(r * 38. - time * 9.) * exp(-r * 3.5) * power * .022;
+          float age = time - burst;
+          float ring = exp(-pow((r - age * 1.1) * 12., 2.)) * exp(-age * 2.2) * .09;
+          vec2 p = uv - d * lens * .35 + dir * (wave - ring) - vel * lens * 2.;
+          p += vec2(sin(uv.y * 18. + time * 3.), cos(uv.x * 16. + time * 2.6)) * .008 * power;
+          vec2 split = dir * (lens * .035 + ring * .5) + vel * lens * .8;
+          vec3 c = vec3(texture2D(tex, p + split).r, texture2D(tex, p).g, texture2D(tex, p - split).b);
+          gl_FragColor = vec4(c, 1.);
+        }`
+      const prog = gl.createProgram()
+      for (const [type, src] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) {
+        const sh = gl.createShader(type); gl.shaderSource(sh, src); gl.compileShader(sh); gl.attachShader(prog, sh)
+      }
+      gl.linkProgram(prog)
+      if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) return console.warn(gl.getProgramInfoLog(prog))
+      gl.useProgram(prog)
+      gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer())
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW)
+      gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0)
+      const u = Object.fromEntries(['mouse', 'vel', 'power', 'time', 'burst'].map((n) => [n, gl.getUniformLocation(prog, n)]))
+      let target = [.5, .5], pos = [.5, .5], vel = [0, 0], power = 0, hover = false, burst = -10, frame = 0
+      const now = () => performance.now() / 1000
+      function draw() {
+        const t = now()
+        const prev = pos
+        pos = pos.map((v, i) => v + (target[i] - v) * .14)
+        vel = vel.map((v, i) => v * .85 + (pos[i] - prev[i]) * .15)
+        power += ((hover ? 1 : 0) - power) * .07
+        gl.uniform2f(u.mouse, ...pos); gl.uniform2f(u.vel, ...vel)
+        gl.uniform1f(u.power, power); gl.uniform1f(u.time, t % 1000); gl.uniform1f(u.burst, burst % 1000)
+        gl.drawArrays(gl.TRIANGLES, 0, 3)
+        frame = hover || power > .002 || t - burst < 3 ? requestAnimationFrame(draw) : 0
+        if (!frame) { gl.uniform1f(u.power, 0); gl.uniform1f(u.burst, -10); gl.drawArrays(gl.TRIANGLES, 0, 3) }
+      }
+      const wake = () => { frame ||= requestAnimationFrame(draw) }
+      function move(e) {
+        const r = box.getBoundingClientRect()
+        target = [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height]
+        if (!hover) pos = target
+        hover = true; wake()
+      }
+      const leave = () => { hover = false; wake() }
+      box.addEventListener('pointerenter', move)
+      box.addEventListener('pointermove', move)
+      box.addEventListener('pointerdown', (e) => { move(e); burst = now() })
+      box.addEventListener('pointerleave', leave)
+      box.addEventListener('pointercancel', leave)
+      box.addEventListener('pointerup', (e) => { if (e.pointerType !== 'mouse') leave() })
+      function init() {
+        const size = Math.round(box.clientWidth * Math.min(devicePixelRatio, 3))
+        canvas.width = canvas.height = size; gl.viewport(0, 0, size, size)
+        gl.bindTexture(gl.TEXTURE_2D, gl.createTexture())
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, img)
+        for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v)
+        box.append(canvas); gl.drawArrays(gl.TRIANGLES, 0, 3)
+      }
+      img.decode().then(init)
+    })()
   </script>
 </body>
 </html>
