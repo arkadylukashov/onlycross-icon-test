@@ -443,6 +443,10 @@
           if (pick < 2.5) return a * vec3(1., .16, .14) + b * vec3(.12, .34, 1.);
           return vec3(a * .8 + b * .25);
         }
+        float soft1(float x, float seed) {
+          float i = floor(x), f = fract(x);
+          return mix(rnd(vec2(i, seed)), rnd(vec2(i + 1., seed)), f * f * (3. - 2. * f));
+        }
         vec4 bars(vec2 st) {
           float age = time - burst;
           float g = smoothstep(0., 1., clamp(power + exp(-age * 2.2), 0., 1.));
@@ -475,11 +479,32 @@
           float strength = mix(1.05, .42, smoothstep(.3, .72, st.y)) + .45 * exp(-pow((st.y - fract(t * .31) * 1.4 + .2) * 9., 2.));
           vec3 col = wave * (.2 + .85 * grain_) * strength + vec3(grain_ * .075);
           col += step(.965, grain_) * .16;
+          if (jolt > .5) {
+            // основа восьмого: серый шум с рельефом, свет сверху, тень снизу
+            float y = p.y * 4.5 - t * .4;
+            float roll = soft1(y, 41.), relief = soft1(y - .12, 41.) - soft1(y + .12, 41.);
+            // валики из вертикальных смазов, всплывают то в одном ряду, то в другом
+            float shelf = p.y * 5. + t * .22, row = floor(shelf), inside = fract(shelf);
+            float alive = smoothstep(.5, .9, soft1(t * .9 + row * 7.3, 42.));
+            float smear = soft1(p.x * 15. + row * 17. + t * (rnd(vec2(row, 43.)) - .5) * 5., 44.);
+            float body = pow(sin(3.14159 * inside), .8);
+            float lum = .045 + .17 * roll * roll + .32 * relief + alive * body * (.06 + .42 * smear * smear) * (1.15 - inside * .5);
+            lum *= 1. - .45 * alive * smoothstep(.75, 1., inside);
+            vec3 mono = vec3(max(lum, .015) * (.45 + 1.1 * grain_) + grain_ * .035 + step(.975, grain_) * .11);
+            // цвет проступает изредка: раз в несколько секунд, в одной зоне кадра
+            float ep = floor(t / 3.9), at_ = t - ep * 3.9 - .4 - 2. * rnd(vec2(ep, 45.));
+            float tint = max(smoothstep(0., .25, at_) * (1. - smoothstep(.6, 1.2, at_)), exp(-age * 3.));
+            float zone = exp(-pow((st.y - .15 - .6 * rnd(vec2(ep, 46.))) * 3.2, 2.));
+            col = mix(mono, wave * (.12 + .7 * grain_) + mono * .45, tint * zone);
+          }
           // надпись остаётся чистой, только чуть дрожит и расслаивается по краям
           float split = .004 + .01 * step(.86, rnd(vec2(floor(t * 6.), 5.)));
           vec2 q = vec2(st.x + shake * .3, st.y);
           vec3 ink_ = vec3(icon(q + vec2(split, 0.)).x, icon(q).x, icon(q - vec2(split, 0.)).x);
           ink_ = smoothstep(.25, .75, ink_);
+          // в момент рывка надпись ведёт волной и оставляет серый объёмный след
+          q.x += jolt * hit_ * sin(st.y * 75. + t * 24.) * .012 * step(.45, soft1(st.y * 7. + t * 6., 47.));
+          col = mix(col, vec3(.42 * (.6 + .8 * grain_)), jolt * hit_ * .8 * icon(q - vec2(.045, -.012)).x);
           col *= 1. - .6 * icon(q - vec2(.018, .02)).x;
           col = mix(col, ink_, max(ink_.r, max(ink_.g, ink_.b)));
           // белая рваная строка под надписью
