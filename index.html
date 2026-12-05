@@ -10,6 +10,7 @@
   <meta name="theme-color" content="#000000">
   <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
   <link rel="icon" type="image/svg+xml" href="icon.svg">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=VT323&display=swap">
   <style>
     :root { --bg: #fff; --track: #f4f4f5; --on: #fff; --text: #52525b; --muted: #b4b4bb; --border: transparent; }
     :root[data-theme="dark"] { --bg: #000; --track: #101012; --on: #232326; --text: #a1a1aa; --muted: #4a4a50; --border: #3a3a3c; }
@@ -36,6 +37,9 @@
     }
     .play .icon-pause, .play[aria-pressed="true"] .icon-play { display: none; }
     .play[aria-pressed="true"] .icon-pause { display: inline; }
+    .poster { display: none; position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+    :root[data-fx="5"] .poster { display: block; }
+    :root[data-fx="5"] .logo { visibility: hidden; }
   </style>
 </head>
 <body>
@@ -51,6 +55,7 @@
       <button data-key="fx" data-value="2" aria-label="Жёсткий глитч">2</button>
       <button data-key="fx" data-value="3" aria-label="Fashion коллаж">3</button>
       <button data-key="fx" data-value="4" aria-label="Объём">4</button>
+      <button data-key="fx" data-value="5" aria-label="VHS-постер">5</button>
     </div>
     <div class="segmented">
       <button class="play" aria-label="Запустить эффект" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="icon-play" d="M8 5v14l11-7z"/><path class="icon-pause" d="M9 5v14M15 5v14"/></svg></button>
@@ -441,6 +446,100 @@
         gl.uniform1i(u.paper, 1); gl.activeTexture(gl.TEXTURE0)
       }
       img.decode().then(init)
+    })()
+  </script>
+  <script>
+    ;(() => {
+      // 5: VHS-постер — отдельный 2D-холст на весь экран
+      const root = document.documentElement, play = document.querySelector('.play')
+      const view = document.createElement('canvas'); view.className = 'poster'; document.body.append(view)
+      const make = (w, h) => Object.assign(document.createElement('canvas'), { width: w, height: h })
+      const W = 700, H = 666, screen = make(W, H), mark = make(W, H), noise = make(96, 1)
+      const x = view.getContext('2d'), b = screen.getContext('2d'), n = noise.getContext('2d')
+      const m = mark.getContext('2d'), k = W * .74 / 58
+      m.translate((W - 58 * k) / 2 - 6 * k, (H - 33.5 * k) / 2 - 22 * k); m.scale(k, k)
+      m.fillStyle = '#fff'; m.fill(new Path2D('m33.147 22.367-.083.217v14.833l.083.084h3.988l.121-.084.027-.166V22.584l-.148-.217zm-20.769 3.858-1.163.117-.498.152-.332.026-1.163.487-.997.718-.723.859-.487 1-.063.333-.101.167-.047.5-.125.5-.013 1.5.165 1.166.136.334.04.333.493 1 .726.834.996.738 1.163.482.498.068.332.113 1.662.145 1.661-.156.333-.125.498-.069 1.163-.5.831-.611.704-.752.539-1 .31-1 .163-1.667-.16-1.5-.31-1-.53-1-.716-.758-.83-.622-1.164-.5-.498-.065-.333-.12-1.495-.151zm14.954-.005-.997.132-.997.373-.997.664-.498.548-.095-.187-.148-.666-.033-.5-.056-.062-3.323-.033-.18.095.035 10.833.145.084 3.987-.004.08-.08.02-6.5.141-.5.324-.5.598-.417.499-.053.664.094.333.281.254.428.144.667.004 6.5.096.084h3.988l.121-.084v-7l-.053-1.167-.158-.666-.374-.834-.402-.5-.63-.524-.332-.17-.665-.214-.997-.136zm10.8.269-.086.095.016.166 4.245 10.667-.116.5-.346.5-.556.34-.166.072-2.16.033-.055.055-.027 2.5.082.084.332.118.997.197 1.994.003.498-.145.333-.033.83-.344.831-.623.685-.757.55-.833.339-.667.646-1.5 1.538-4.333.108-.167.562-1.667.11-.166.378-1.167.291-.667.38-1.166.291-.667.049-.333-.112-.09-.166-.005h-3.655l-.166.011-.077.084-.184.833-.135.333-.041.334-.446 1.5-.04.333-.134.333-.04.334-.445 1.5-.043.333-.133.334-.038.333-.238.496-2.022-6.996-.138-.095zm-25.92 2.761-.332.1-.498.409-.236.325-.173.5-.053 1 .053 1.833.174.5.256.334.477.391.498.167.831.018.499-.157.332-.173.402-.413.175-.334.17-.666-.021-2.334-.15-.5-.17-.333-.572-.53-.665-.22-.83.012zm.166 14.642-1.163.117-.498.151-.332.027-1.163.487-.997.718-.723.858-.354.667-.196.667-.101.166-.19 1.167.033 1.667.313 1.5.493 1 .726.833.996.739 1.163.481.498.069.332.113 1.662.145 1.661-.145.499-.14.332-.027.997-.357.83-.476.5-.437.563-.631.338-.667.168-.5.024-.334.104-.333.037-.666-.072-.105-.166-.037-3.655.011-.085.13-.2.834-.38.46-.166.122-.332.171-.831.162-.498-.005-.665-.213-.449-.364-.274-.333-.183-.5-.05-2 .049-.834.173-.5.244-.333.49-.4.498-.172.831.007.665.177.367.221.37.5.178.834.082.081 3.821.002.206-.083.024-.167-.16-1.166-.231-.667-.503-.802-.831-.776-.83-.484-.998-.346-.665-.147-1.661-.164zm13.957-.012-.83.164-.665.3-.665.587-.332.536-.211-.55-.065-.666-.056-.062-3.323-.033-.18.095v10.666l.035.167.145.083 3.987-.003.08-.08.01-5.167.164-.833.155-.334.19-.333.232-.228.498-.297.997-.192 1.33-.018.136-.098.043-.167v-3.166l-.18-.225-.996-.176zm7.477.017-1.163.117-.498.15-.333.032-.83.336-.167.119-.166.036-.766.564-.802.833-.484.833-.168.5-.157.5-.049.667-.111.5-.015.666.16 1.5.134.334.04.333.2.5.46.834.62.666.938.722 1.163.488.499.065.332.122 1.661.15 1.662-.148.332-.122.499-.065 1.163-.487.76-.558.813-.834.492-.833.332-1 .037-.5.121-.5-.006-1.333-.165-1.167-.135-.333-.043-.334-.498-1-.741-.833-.967-.735-1.163-.486-.333-.032-.498-.152-1.495-.148zm12.13.01-1.33.15-1.163.335-.665.298-.664.5-.218.227-.329.5-.29.834-.074.833.055.833.146.5.168.334.542.573.664.493.166.032.499.26.664.208.333.035.332.125.498.049.333.113 1.329.203.332.13.333.044.332.154.244.247.005.334-.11.166-.305.247-.665.155-.83-.005-.665-.18-.333-.177-.202-.206-.158-.334-.055-.333-.083-.084h-3.655l-.18.084-.038.166.178 1 .477.834.393.391.665.519.997.475.498.158.499.067.332.121 1.662.149 1.993-.173 1.164-.3.83-.357.665-.49.377-.393.31-.5.199-.5.172-1.334-.156-1-.224-.5-.346-.435-.332-.298-.498-.35-.665-.317-1.163-.327-2.326-.361-.831-.212-.332-.208-.092-.158.004-.334.254-.245.498-.163.997.007.499.195.166.126.217.247.049.333.066.077 3.655.026.167-.015.081-.088-.056-.833-.276-.667-.499-.666-.746-.564-.166-.035-.498-.276-1.33-.36-1.495-.15zm11.796-.005-1.33.145-1.162.319-.167.121-.498.19-.754.574-.58.833-.224.666-.006 1.667.326.834.46.5.778.575.498.19.167.12.332.056.166.093 1.662.36 1.329.207.332.129.332.048.333.158.216.23v.334l-.383.4-.664.164-.83.004-.665-.169-.333-.166-.239-.233-.171-.334-.017-.333-.071-.072-3.656-.011-.166.02-.063.063-.013.166.028.5.141.5.341.667.73.725.664.47.665.255.166.115.498.155.333.032.498.152 1.662.143 1.827-.154 1.33-.326.83-.379.83-.636.564-.885.037-.334.144-.333.035-1-.05-.833-.168-.5-.192-.334-.37-.403-.664-.505-.498-.191-.166-.119-1.163-.333-1.496-.215-1.661-.343-.377-.224-.14-.333.23-.334.453-.203.997-.045.498.163.333.199.242.387.008.166.082.099 3.655.005.231-.104-.04-.5-.17-.666-.124-.334-.561-.721-.665-.485-.83-.37-1.164-.322-1.495-.152zm-23.926 2.953-.498.184-.167.121-.41.424-.171.333-.166.667.011 2.333.155.5.171.334.41.418.665.292.83.036.665-.197.459-.383.264-.333.193-.667.035-1.666-.048-1-.177-.5-.259-.334-.467-.393-.498-.174z'), 'evenodd')
+      const rand = (a = 1, z = 0) => z + Math.random() * (a - z)
+      let boost = 0, last = 0, dirty = true, state = ''
+      // полоса помех: случайная строка серых точек, растянутая по высоте или по ширине
+      function streaks(y, h, alpha, cells, shift) {
+        const img = n.createImageData(96, 1)
+        let v = rand(255)
+        for (let i = 0; i < 96; i++) {
+          if (Math.random() < .45) v = Math.random() < .5 ? rand(60) : rand(255, 40)
+          img.data.set([v, v, v, 255], i * 4)
+        }
+        n.putImageData(img, 0, 0)
+        b.globalAlpha = alpha; b.drawImage(noise, 0, 0, cells, 1, shift, y, W - shift * 2, h); b.globalAlpha = 1
+      }
+      function tape(t) {
+        b.fillStyle = '#050505'; b.fillRect(0, 0, W, H)
+        // верх: рваные горизонтальные ленты
+        for (let y = 0; y < H * .24;) { const h = rand(34, 4); streaks(y, h, rand(.55, .08), rand(40, 8) | 0, rand(30, -60)); b.fillStyle = '#000'; b.fillRect(0, y + h - 3, W, rand(8, 2)); y += h }
+        // низ: крупные вертикальные столбы света
+        streaks(H * .73, H * .07, .35, 64, rand(8, -30))
+        streaks(H * .805, H * .13, .95, 30, rand(6, -20))
+        streaks(H * .935, H * .065, .4, 70, rand(20, -40))
+        for (let i = 0; i < 7; i++) streaks(rand(H * .72, H * .26), rand(26, 3), rand(.2 + boost * .3, .04), rand(30, 6) | 0, rand(0, -90))
+        // надпись режется на строки: волна в верхней части и редкие рывки
+        const wave = H * (.43 + .05 * Math.sin(t * .9))
+        for (let y = 0; y < H; y += 3) {
+          const near = Math.exp(-(((y - wave) / (34 + boost * 60)) ** 2))
+          let dx = Math.sin(y * .16 + t * 11) * (14 + boost * 26) * near + rand(1.5, -1.5)
+          if (Math.abs(y - (H * .5 + Math.sin(t * 2.3) * H * .16)) < 9 + boost * 20) dx -= 22 + boost * 40
+          b.drawImage(mark, 0, y, W, 3, dx, y, W, 3)
+        }
+        // косой «дождь» плёнки
+        b.strokeStyle = '#fff'; b.lineWidth = 1.6
+        for (let i = 0; i < 130 + boost * 200; i++) {
+          const px = rand(W), py = rand(H), l = rand(16, 3)
+          b.globalAlpha = rand(.4, .05); b.beginPath(); b.moveTo(px, py); b.lineTo(px - l * .28, py + l); b.stroke()
+        }
+        b.globalAlpha = .28; b.fillStyle = '#000'
+        for (let y = 0; y < H; y += 5) b.fillRect(0, y, W, 2)
+        b.globalAlpha = 1
+      }
+      function label(text, cx, cy, angle, size, room, color) {
+        x.save(); x.translate(cx, cy); x.rotate(angle)
+        x.font = `${size}px VT323, ui-monospace, monospace`; x.fillStyle = color; x.textAlign = 'center'; x.textBaseline = 'middle'
+        const chars = [...text], step = Math.min(size * .68, room / chars.length)
+        chars.forEach((c, i) => x.fillText(c, (i - (chars.length - 1) / 2) * step, 0))
+        x.restore()
+      }
+      function compose() {
+        const r = Math.min(devicePixelRatio, 2), w = innerWidth, h = innerHeight, free = h - (w <= 480 ? 110 : 70)
+        if (view.width !== Math.round(w * r) || view.height !== Math.round(h * r)) { view.width = Math.round(w * r); view.height = Math.round(h * r) }
+        x.setTransform(r, 0, 0, r, 0, 0); x.clearRect(0, 0, w, h)
+        const q = Math.min(w * .68, free * .56, 440), qh = q * H / W, cx = w / 2, cy = free / 2
+        const left = cx - q / 2, top = cy - qh / 2, ink = root.dataset.theme === 'dark' ? '#f2f2f2' : '#0a0a0a'
+        x.save(); x.beginPath(); x.roundRect(left, top, q, qh, root.dataset.corners === 'round' ? q * .09 : 0); x.clip()
+        x.drawImage(screen, left, top, q, qh); x.restore()
+        const bar = q * .874 / 6
+        ;['#ffcc0a', '#05c8ff', '#05d405', '#d400a8', '#d40000', '#0808ff'].forEach((c, i) => { x.fillStyle = c; x.fillRect(left + q * .126 + bar * i, top + qh, bar + .5, q * .066) })
+        const size = Math.max(15, q * .072), side = Math.min(q * .34, (w - q) / 4)
+        const gap = Math.min(q * .24, (free - qh) / 4)
+        label('ONLY CROSS', cx, top - gap, 0, size * 1.1, q, ink)
+        label('AND ONLY SNEAKERS', cx, top + qh + q * .066 + gap, Math.PI, size * 1.1, q, ink)
+        label('WINTER COLLECTION', left - side - (w > 600 ? q * .12 : 0), cy, -Math.PI / 2, size, qh, ink)
+        label('DECEMBER 16 1993', left + q + side + (w > 600 ? q * .12 : 0), cy, Math.PI / 2, size, qh, ink)
+      }
+      function loop(now) {
+        requestAnimationFrame(loop)
+        if (root.dataset.fx !== '5') { dirty = true; return }
+        const playing = play.getAttribute('aria-pressed') === 'true'
+        const next = [root.dataset.theme, root.dataset.corners, innerWidth, innerHeight].join()
+        if (now - last < 65 || !(playing || boost > .03 || dirty || next !== state)) return
+        last = now; state = next
+        if (playing || boost > .03 || dirty) tape(now / 1000)
+        boost *= .86; dirty = false; compose()
+      }
+      addEventListener('pointermove', (e) => { if (!e.target.closest?.('.controls')) boost = Math.min(1, boost + .12) })
+      addEventListener('pointerdown', (e) => { if (!e.target.closest?.('.controls')) boost = 1.3 })
+      // постер задуман движущимся: при выборе сразу включаем play
+      document.querySelector('[data-key="fx"][data-value="5"]').addEventListener('click', () => { if (play.getAttribute('aria-pressed') !== 'true') play.click() })
+      document.fonts.load('20px VT323').finally(() => { dirty = true })
+      if (root.dataset.fx === '5') setTimeout(() => { if (play.getAttribute('aria-pressed') !== 'true') play.click() }, 400)
+      requestAnimationFrame(loop)
     })()
   </script>
 </body>
