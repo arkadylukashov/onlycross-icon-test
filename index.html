@@ -18,7 +18,7 @@
     .logo { width: 120px; height: 120px; box-sizing: border-box; border: 1px solid var(--border); background: #000; overflow: hidden; }
     .logo img { display: block; width: 100%; height: 100%; }
     :root[data-corners="round"] .logo { border-radius: 27px; }
-    .controls { align-items: center; position: fixed; left: 20px; right: 20px; bottom: calc(16px + env(safe-area-inset-bottom)); display: flex; justify-content: space-between; }
+    .controls { align-items: center; position: fixed; left: 20px; right: 20px; bottom: calc(16px + env(safe-area-inset-bottom)); display: flex; justify-content: center; }
     .segmented { display: flex; gap: 2px; padding: 2px; border-radius: 10px; background: var(--track); }
     button { display: grid; place-items: center; width: 36px; height: 32px; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--muted); cursor: pointer; }
     button[aria-pressed="true"] { background: var(--on); color: var(--text); }
@@ -35,10 +35,9 @@
     button[data-key="fx"][aria-pressed="true"] canvas { opacity: 1; }
     button[data-key="fx"][aria-pressed="true"] span { background: var(--text); color: var(--bg); }
     .middle { display: flex; align-items: center; gap: 6px; }
-    @media (max-width: 620px) {
-      .controls { flex-wrap: wrap; row-gap: 10px; }
-      .middle { order: -1; width: 100%; justify-content: center; }
-    }
+    .controls > .segmented { position: fixed; top: calc(16px + env(safe-area-inset-top)); }
+    .controls > .segmented:first-child { left: 20px; }
+    .controls > .segmented:last-child { right: 20px; }
     .play .icon-pause, .play[aria-pressed="true"] .icon-play { display: none; }
     .play[aria-pressed="true"] .icon-pause { display: inline; }
   </style>
