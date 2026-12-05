@@ -40,9 +40,13 @@
     .controls > .segmented:last-child { right: 20px; }
     .play .icon-pause, .play[aria-pressed="true"] .icon-play { display: none; }
     .play[aria-pressed="true"] .icon-pause { display: inline; }
-    .middle > .segmented:last-child { position: fixed; right: 16px; top: 50%; transform: translateY(-50%); flex-direction: column; }
+    .middle > .segmented:last-child { position: fixed; left: 50%; top: calc(16px + env(safe-area-inset-top)); transform: translateX(-50%); }
     .loop svg { fill: currentColor; fill-opacity: 0; transition: fill-opacity .45s ease, transform .45s ease; }
     .loop.flash svg { fill-opacity: 1; transform: scale(1.08); }
+    /* желейная деформация табов: на наведении покачивается, на нажатии сплющивается */
+    button[data-key="fx"] { -webkit-tap-highlight-color: transparent; transform-origin: 50% 100%; will-change: transform; }
+    button[data-key="fx"] canvas { transform: translate(var(--dx, 0), var(--dy, 0)) skewX(var(--skew, 0deg)) scale(var(--sx, 1), var(--sy, 1)); transition: transform .35s cubic-bezier(.3, 2.2, .4, 1), opacity .2s; }
+    @media (hover: hover) { button[data-key="fx"]:hover canvas { opacity: 1; } }
   </style>
 </head>
 <body>
@@ -607,6 +611,36 @@
         gl.uniform1i(u.paper, 1); gl.activeTexture(gl.TEXTURE0)
       }
       img.decode().then(init)
+    })()
+  </script>
+  <script>
+    ;(() => {
+      const calm = matchMedia('(prefers-reduced-motion: reduce)')
+      const shape = (list) => list.map(([x, y, skew = 0, up = 0]) => ({ transform: `translateY(${up}px) skewX(${skew}deg) scale(${x}, ${y})` }))
+      const hover = shape([[1, 1], [1.2, .84, 0, 0], [.88, 1.18, -7, -7], [1.1, .93, 5, -4], [.96, 1.05, -3, -5], [1.02, .99, 1, -4], [1, 1, 0, -4]])
+      const press = shape([[1, 1], [1.38, .62], [.74, 1.34, 9, -10], [1.18, .85, -6], [.92, 1.1, 4, -3], [1.04, .97, -2], [1, 1]])
+      document.querySelectorAll('button[data-key="fx"]').forEach((button) => {
+        let rise, squash
+        const play = (frames, duration, fill) => calm.matches ? null : button.animate(frames, { duration, easing: 'ease-out', fill })
+        const vars = (v) => Object.entries(v).forEach(([k, x]) => button.style.setProperty(k, x))
+        const reset = () => ['--dx', '--dy', '--skew', '--sx', '--sy'].forEach((k) => button.style.removeProperty(k))
+        button.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') rise = play(hover, 560, 'forwards') })
+        // картинка внутри тянется за курсором, как мягкая
+        button.addEventListener('pointermove', (e) => {
+          if (calm.matches) return
+          const r = button.getBoundingClientRect(), x = (e.clientX - r.x) / r.width - .5, y = (e.clientY - r.y) / r.height - .5
+          vars({ '--dx': `${x * 7}px`, '--dy': `${y * 7}px`, '--skew': `${x * y * -38}deg`, '--sx': 1.08 + Math.abs(x) * .3, '--sy': 1.08 + Math.abs(y) * .3 })
+        })
+        button.addEventListener('pointerleave', () => {
+          reset()
+          if (!rise) return
+          rise.cancel(); rise = null
+          play(shape([[1, 1, 0, -4], [1.1, .9], [.97, 1.04], [1, 1]]), 320)
+        })
+        button.addEventListener('pointerdown', () => { squash?.cancel(); squash = play(press, 620) })
+        button.addEventListener('pointerup', (e) => { if (e.pointerType !== 'mouse') reset() })
+        button.addEventListener('pointercancel', reset)
+      })
     })()
   </script>
 </body>
