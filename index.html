@@ -209,8 +209,8 @@
           vec3 ink_ = mix(vec3(1.), neon, .12 + .55 * smoothstep(.0, .75, pt.y - m.y * .4));
           col = mix(col, ink_, w);
           // блик на стекле и тонкая светлая кромка
-          vec2 gl_ = p - m * 1.5;
-          col += vec3(1., .96, 1.) * exp(-dot(gl_, gl_) * 1.7) * .11;
+          vec2 spot = p - m * 1.5;
+          col += vec3(1., .96, 1.) * exp(-dot(spot, spot) * 1.7) * .11;
           col += vec3(1.) * exp(-pow((p.x + p.y * .55 - m.x * 2.6) * 3.2, 2.)) * .045;
           float rim = smoothstep(-.028, -.006, sd);
           col += mix(vec3(1.), neon, .45) * rim * (.1 + .5 * smoothstep(.1, -1., p.y + p.x * .3));
