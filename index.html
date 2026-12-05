@@ -48,6 +48,8 @@
     button[data-key="fx"] canvas { transition: opacity .3s ease; }
     @media (hover: hover) { button[data-key="fx"]:hover canvas { opacity: 1; } }
     @media (prefers-reduced-motion: reduce) { button[data-key="fx"] { transform: none; transition: none; } }
+    .controls { transition: opacity .45s ease, visibility 0s; }
+    .controls.hidden { opacity: 0; visibility: hidden; transition: opacity .45s ease, visibility 0s .45s; }
   </style>
 </head>
 <body>
@@ -667,6 +669,36 @@
         gl.uniform1i(u.paper, 1); gl.activeTexture(gl.TEXTURE0)
       }
       img.decode().then(init)
+    })()
+  </script>
+  <script>
+    ;(() => {
+      // контролы прячутся тапом мимо логотипа и сами после простоя, следующий тап их возвращает
+      const IDLE = 12000, controls = document.querySelector('.controls'), logo = document.querySelector('.logo')
+      let timer = 0, start = null
+      function show(visible) {
+        controls.classList.toggle('hidden', !visible)
+        if (!visible) document.querySelector('.middle > .segmented').dispatchEvent(new PointerEvent('pointerleave', { pointerType: 'mouse' }))
+        arm()
+      }
+      function arm() {
+        clearTimeout(timer)
+        if (!controls.classList.contains('hidden')) timer = setTimeout(() => show(false), IDLE)
+      }
+      const onLogo = (e) => {
+        const r = logo.getBoundingClientRect(), pad = 36
+        return e.clientX > r.left - pad && e.clientX < r.right + pad && e.clientY > r.top - pad && e.clientY < r.bottom + pad
+      }
+      addEventListener('pointerdown', (e) => { start = { x: e.clientX, y: e.clientY, at: e.timeStamp, free: !e.target.closest('.controls') && !onLogo(e) }; arm() })
+      addEventListener('pointerup', (e) => {
+        // тапом считается короткое касание без протяжки
+        if (start?.free && e.timeStamp - start.at < 500 && Math.hypot(e.clientX - start.x, e.clientY - start.y) < 10) show(controls.classList.contains('hidden'))
+        else arm()
+        start = null
+      })
+      addEventListener('pointermove', arm)
+      addEventListener('keydown', () => show(true))
+      arm()
     })()
   </script>
 </body>
