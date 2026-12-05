@@ -72,17 +72,23 @@
     </div>
   </div>
   <script>
+    // лёгкая обёртка над localStorage: всё состояние страницы в одном ключе
+    const store = {
+      read() { try { return JSON.parse(localStorage.getItem('onlycross')) || {} } catch { return {} } },
+      get(key, fallback) { return this.read()[key] ?? fallback },
+      set(key, value) { try { localStorage.setItem('onlycross', JSON.stringify({ ...this.read(), [key]: value })) } catch {} },
+    }
     const root = document.documentElement
     const buttons = document.querySelectorAll('button[data-key]')
     function set(key, value) {
       root.dataset[key] = value
-      localStorage.setItem(key, value)
+      store.set(key, value)
       buttons.forEach((b) => b.setAttribute('aria-pressed', root.dataset[b.dataset.key] === b.dataset.value))
       document.querySelector('meta[name="theme-color"]').content = root.dataset.theme === 'light' ? '#ffffff' : '#000000'
     }
-    set('fx', localStorage.getItem('fx') || '1')
-    set('theme', localStorage.getItem('theme') || 'dark')
-    set('corners', localStorage.getItem('corners') || 'round')
+    set('fx', store.get('fx', '1'))
+    set('theme', store.get('theme', 'dark'))
+    set('corners', store.get('corners', 'round'))
     buttons.forEach((b) => b.addEventListener('click', () => set(b.dataset.key, b.dataset.value)))
   </script>
   <script>
@@ -469,6 +475,7 @@
         loopStart = nextBurst = now()
         burst = -100; kick = 0
         hover = false; touched = -10
+        store.set('run', playing ? 'play' : looping ? 'loop' : 'off')
         wake()
       }
       play.addEventListener('click', () => auto(!playing, false))
@@ -548,6 +555,11 @@
         }
         look(); gl.uniform2f(u.mouse, ...pos)
       }
+      function restore() {
+        const run = store.get('run')
+        if (run === undefined) autoplay()
+        else if (run !== 'off') auto(run === 'play', run === 'loop')
+      }
       function autoplay() {
         const play = document.querySelector('.play')
         if (['5', '6'].includes(document.documentElement.dataset.fx) && !document.querySelector('.middle [aria-pressed="true"]:is(.play, .loop)')) play.click()
@@ -574,7 +586,7 @@
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, img)
         for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v)
         newsprint()
-        box.append(canvas); box.classList.add('live'); thumbs(); rest(); setTimeout(twitch, 1200); setTimeout(autoplay, 300)
+        box.append(canvas); box.classList.add('live'); thumbs(); rest(); setTimeout(twitch, 1200); setTimeout(restore, 300)
       }
       // вторая текстура: плотный мелкий набор и штрихкоды для коллажа
       function newsprint() {
