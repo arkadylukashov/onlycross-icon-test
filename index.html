@@ -429,6 +429,20 @@
           return vec3(.02, .02, .96);
         }
         float jolt = 0.; // 1 у восьмого: к помехам добавляются редкие короткие сбои
+        // фон восьмого: у каждого набора свои наклон, плотность, ход и палитра
+        vec3 mood(vec2 p, float k, float line, float t) {
+          float slope = (rnd(vec2(k, 91.)) - .5) * 1.8;
+          float dens = 3.5 + 8. * rnd(vec2(k, 92.));
+          float speed = (rnd(vec2(k, 93.)) > .5 ? 1. : -1.) * (.5 + 1.4 * rnd(vec2(k, 94.)));
+          float phase = (p.y + p.x * slope) * dens - t * speed + (rnd(vec2(line, 3.)) - .5) * .22;
+          vec3 rainbow = pow(max(cos(6.2832 * (phase + vec3(0., .333, .667))), 0.), vec3(2.2));
+          float a = pow(max(cos(6.2832 * phase), 0.), 2.2), b = pow(max(-cos(6.2832 * phase), 0.), 2.2);
+          float pick = floor(mod(k * 3. + floor(rnd(vec2(k, 95.)) * 2.), 4.));
+          if (pick < .5) return rainbow;
+          if (pick < 1.5) return a * vec3(.776, .957, .196) + b * vec3(.482, .271, 1.);
+          if (pick < 2.5) return a * vec3(1., .16, .14) + b * vec3(.12, .34, 1.);
+          return vec3(a * .8 + b * .25);
+        }
         vec4 bars(vec2 st) {
           float age = time - burst;
           float g = smoothstep(0., 1., clamp(power + exp(-age * 2.2), 0., 1.));
@@ -451,6 +465,12 @@
           // диагональные цветные полосы из зерна
           float phase = (p.y + p.x * .34) * 8.5 - t * 1.3 + (rnd(vec2(line, 3.)) - .5) * .22;
           vec3 wave = pow(max(cos(6.2832 * (phase + vec3(0., .333, .667))), 0.), vec3(2.2));
+          if (jolt > .5) {
+            // новый набор раз в 1–3 секунды, въезжает вразнобой по строкам
+            float flow = t * .55 + .12 * sin(t * 2.1), k = floor(flow);
+            float taken = step(rnd(vec2(line, k)), smoothstep(0., .22, flow - k));
+            wave = mood(p, k - 1. + taken, line, t);
+          }
           float grain_ = rnd(floor(vec2(p.x * 92. + rnd(vec2(line, field)) * 7., p.y * 168.)) + field * 1.37);
           float strength = mix(1.05, .42, smoothstep(.3, .72, st.y)) + .45 * exp(-pow((st.y - fract(t * .31) * 1.4 + .2) * 9., 2.));
           vec3 col = wave * (.2 + .85 * grain_) * strength + vec3(grain_ * .075);
@@ -475,6 +495,15 @@
             // плашки отъезжают вбок по кругу и возвращаются на место
             float slide = plates * (rnd(vec2(slot, 84.)) > .5 ? 1. : -1.) * (.1 + .2 * rnd(vec2(slot, 85.)));
             vec3 c = testBar(floor(fract(x + slide) * 7.)) * (.94 + .12 * grain_);
+            if (jolt > .5) {
+              // плашки разной ширины, ширина плывёт, каждая меняет цвет в своём темпе
+              float v = fract(x + slide);
+              float cell = floor(v * 7. + .45 * sin(v * 11. + t * .9));
+              float tick = floor(t * (.5 + 1.3 * rnd(vec2(cell, 96.))) + rnd(vec2(cell, 97.)));
+              float n = floor(rnd(vec2(cell, tick)) * 10.);
+              c = n < 6.5 ? testBar(n) : n < 7.5 ? vec3(.776, .957, .196) : n < 8.5 ? vec3(.482, .271, 1.) : vec3(.06);
+              c *= .94 + .12 * grain_;
+            }
             col = mix(vec3(0.), c, shown * step(.94, st.y));
           }
           col *= 1. - .14 * (.5 + .5 * sin(st.y * 600.));
