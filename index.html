@@ -71,7 +71,7 @@
       <button data-key="fx" data-value="5" aria-label="Телевизор"><span>5</span></button>
       <button data-key="fx" data-value="6" aria-label="Fashion коллаж в движении"><span>6</span></button>
       <button data-key="fx" data-value="7" aria-label="Цветные помехи"><span>7</span></button>
-      <button data-key="fx" data-value="8" aria-label="Мягкие помехи"><span>8</span></button>
+      <button data-key="fx" data-value="8" aria-label="Цветные помехи с рывками"><span>8</span></button>
     </div>
     <div class="segmented">
       <button class="play" aria-label="Запустить эффект" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="icon-play" d="M8 5v14l11-7z"/><path class="icon-pause" d="M9 5v14M15 5v14"/></svg></button>
@@ -428,6 +428,7 @@
           if (i < 5.5) return vec3(.82, 0., 0.);
           return vec3(.02, .02, .96);
         }
+        float jolt = 0.; // 1 у восьмого: к помехам добавляются редкие короткие сбои
         vec4 bars(vec2 st) {
           float age = time - burst;
           float g = smoothstep(0., 1., clamp(power + exp(-age * 2.2), 0., 1.));
@@ -436,6 +437,16 @@
           float field = floor(time * 22.), t = mod(time, 100.);
           float line = floor(st.y * 96.);
           float shake = (rnd(vec2(line, field)) - .5) * .012 + step(.93, rnd(vec2(floor(st.y * 13.), field))) * (rnd(vec2(field, line)) - .5) * .12;
+          // раз в 2–3 секунды на треть секунды: рывок строк, сдвиг плашек или оба сразу
+          float slot = floor(t / 2.3), local = t - slot * 2.3;
+          float start = .2 + rnd(vec2(slot, 81.)) * 1.5;
+          float hit_ = jolt * max(smoothstep(start, start + .05, local) * (1. - smoothstep(start + .24, start + .38, local)), exp(-age * 7.));
+          float kind = floor(rnd(vec2(slot, 82.)) * 3.);
+          float rows = hit_ * step(kind, .5) + hit_ * step(1.5, kind);
+          float plates = hit_ * step(.5, kind);
+          float band = floor(st.y * 14. + rnd(vec2(slot, 83.)) * 14.);
+          float yank = step(.66, rnd(vec2(band, slot + floor(t * 14.)))) * (rnd(vec2(slot + floor(t * 14.), band)) - .5);
+          shake += yank * .2 * rows;
           vec2 p = st + vec2(shake, 0.);
           // диагональные цветные полосы из зерна
           float phase = (p.y + p.x * .34) * 8.5 - t * 1.3 + (rnd(vec2(line, 3.)) - .5) * .22;
@@ -461,7 +472,9 @@
           if (st.y > .928) {
             float x = st.x + (rnd(vec2(field, 8.)) - .5) * .006;
             float shown = step(x, g * 1.12);
-            vec3 c = testBar(floor(clamp(x, 0., .999) * 7.)) * (.94 + .12 * grain_);
+            // плашки отъезжают вбок по кругу и возвращаются на место
+            float slide = plates * (rnd(vec2(slot, 84.)) > .5 ? 1. : -1.) * (.1 + .2 * rnd(vec2(slot, 85.)));
+            vec3 c = testBar(floor(fract(x + slide) * 7.)) * (.94 + .12 * grain_);
             col = mix(vec3(0.), c, shown * step(.94, st.y));
           }
           col *= 1. - .14 * (.5 + .5 * sin(st.y * 600.));
@@ -472,72 +485,10 @@
           col = mix(col, vec3(.227), dark * (1. - g) * smoothstep(-.012, -.005, sd));
           return vec4(col * frame_.y, frame_.y);
         }
-        // 8: родня седьмого, но спокойнее — мягкие цветные волны и редкие разные сбои с паузами между ними
-        vec4 bars2(vec2 st) {
-          float age = time - burst;
-          float g = smoothstep(0., 1., clamp(power + exp(-age * 2.2), 0., 1.));
-          vec2 frame_ = icon(st);
-          if (frame_.y <= 0.) return vec4(0.);
-          float t = mod(time, 100.), field = floor(t * 24.);
-          // эпизод примерно раз в секунду: сбой плавно нарастает и гаснет
-          float u = t * .95 + grain(t * .6, 21.) * .7, seg = floor(u);
-          float env = smoothstep(.12, .32, fract(u)) * (1. - smoothstep(.62, .88, fract(u)));
-          env = clamp(env + exp(-age * 3.), 0., 1.);
-          float kind = floor(rnd(vec2(seg, 71.)) * 5.), r = rnd(vec2(seg, 72.));
-          float line = floor(st.y * 96.);
-          vec2 p = st;
-          p.x += (rnd(vec2(line, field)) - .5) * .004;
-          // 0: надпись плывёт мягкой волной
-          if (kind == 0.) p.x += sin(st.y * (16. + r * 18.) - t * 9.) * .028 * env;
-          // 1: кадр один раз проворачивается по вертикали
-          float gap = 0.;
-          if (kind == 1.) {
-            float shift = smoothstep(.12, .88, fract(u));
-            p.y = fract(st.y + shift);
-            gap = (1. - smoothstep(.02, .045, abs(st.y - (1. - shift)))) * step(.005, shift) * step(shift, .995);
-          }
-          // 2: пара широких кусков съезжает в сторону
-          if (kind == 2.) {
-            float a_ = .3 + r * .35, b_ = .62 + rnd(vec2(seg, 73.)) * .2;
-            p.x += (step(abs(st.y - a_), .06) - step(abs(st.y - b_), .045)) * .11 * env;
-          }
-          // фон: бледная настроечная таблица и широкая радужная волна, идущая сверху вниз
-          float col_ = floor(fract(p.x + t * .025) * 7.);
-          vec3 col = testBar(col_) * .075;
-          float sweep = fract(t * .27) * 1.7 - .35;
-          float hue = (st.y - sweep) * 3.2 + p.x * .35;
-          vec3 rainbow = .5 + .5 * cos(6.2832 * (hue + vec3(0., .33, .67)));
-          float body = exp(-pow((st.y - sweep) * 4.4, 2.));
-          float thin = .5 + .5 * sin(st.y * 140. + sin(p.x * 7. + t * 2.) * 2.5);
-          col += rainbow * body * (.28 + .3 * thin);
-          float grain_ = grain(p.x * 120. + rnd(vec2(field, line)) * 60., line + field * 3.1);
-          col += (grain_ - .5) * .15 + .02;
-          // надпись; на сбое номер 3 цвета расходятся
-          float split = .0035 + (kind == 3. ? .032 * env : 0.);
-          vec3 ink_ = smoothstep(.25, .75, vec3(icon(p + vec2(split, 0.)).x, icon(p).x, icon(p - vec2(split, 0.)).x));
-          col *= 1. - .55 * icon(p - vec2(.018, .022)).x;
-          col = mix(col, ink_, max(ink_.r, max(ink_.g, ink_.b)));
-          // тонкая белая строка неторопливо гуляет по кадру
-          float at = .5 + .43 * sin(t * .83) * cos(t * .31);
-          float streak_ = (1. - smoothstep(.002, .006, abs(st.y - at))) * step(.3, rnd(vec2(floor(st.x * 40. + t * 22.), field)));
-          col = mix(col, vec3(.95), streak_ * .85);
-          // плашки внизу живут как эквалайзер; на сбое номер 4 они разом подрастают
-          float idx = floor(clamp(st.x, 0., .999) * 7.);
-          float tall = .03 + .055 * grain(t * 3.2 + idx * 5.7, idx) + (kind == 4. ? env * (.07 + .13 * rnd(vec2(idx, seg))) : 0.);
-          tall *= g;
-          if (st.y > 1. - tall) col = testBar(idx) * (.92 + .16 * grain_);
-          col = mix(col, vec3(0.), gap);
-          col *= 1. - .13 * (.5 + .5 * sin(st.y * 600.));
-          col = mix(vec3(frame_.x), clamp(col, 0., 1.), smoothstep(0., .35, g));
-          vec2 e_ = abs(st - .5) - .5 + corner;
-          float sd = length(max(e_, 0.)) + min(max(e_.x, e_.y), 0.) - corner;
-          col = mix(col, vec3(.227), dark * (1. - g) * smoothstep(-.012, -.005, sd));
-          return vec4(col * frame_.y, frame_.y);
-        }
         void main() {
           vec2 st = (uv - .5) * 3. + .5;
           if (mode < 1.5) { gl_FragColor = soft(st); return; }
-          if (mode > 7.5) { gl_FragColor = bars2(st); return; }
+          if (mode > 7.5) { jolt = 1.; gl_FragColor = bars(st); return; }
           if (mode > 6.5) { gl_FragColor = bars(st); return; }
           if (mode > 5.5) { motion = 1.; gl_FragColor = fashion(st); return; }
           if (mode > 4.5) { gl_FragColor = tv(st); return; }
