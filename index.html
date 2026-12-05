@@ -27,9 +27,13 @@
     .logo img { pointer-events: none; }
     .logo.live { overflow: visible; background: none; border-color: transparent; }
     .logo.live img { visibility: hidden; }
-    .logo canvas { position: absolute; left: -61px; top: -61px; width: 240px; height: 240px; pointer-events: none; }
+    .logo canvas { position: absolute; left: -121px; top: -121px; width: 360px; height: 360px; pointer-events: none; }
     button[data-key="fx"] { font: 600 13px -apple-system, sans-serif; }
     .middle { display: flex; gap: 6px; }
+    @media (max-width: 480px) {
+      .controls { flex-wrap: wrap; row-gap: 10px; }
+      .middle { order: -1; width: 100%; justify-content: center; }
+    }
     .play .icon-pause, .play[aria-pressed="true"] .icon-play { display: none; }
     .play[aria-pressed="true"] .icon-pause { display: inline; }
   </style>
@@ -46,6 +50,7 @@
       <button data-key="fx" data-value="1" aria-label="Лёгкий глитч">1</button>
       <button data-key="fx" data-value="2" aria-label="Жёсткий глитч">2</button>
       <button data-key="fx" data-value="3" aria-label="Fashion глитч">3</button>
+      <button data-key="fx" data-value="4" aria-label="Портал">4</button>
     </div>
     <div class="segmented">
       <button class="play" aria-label="Запустить эффект" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="icon-play" d="M8 5v14l11-7z"/><path class="icon-pause" d="M9 5v14M15 5v14"/></svg></button>
@@ -102,55 +107,82 @@
           if (power < .002 && age > 3.) c = vec3(icon(st).x);
           return vec4(c * a, a);
         }
-        float word(vec2 p) { vec2 i = icon(p); return smoothstep(.45, .75, texture2D(tex, clamp(p, 0., 1.)).r) * step(0., p.x) * step(p.x, 1.) * step(0., p.y) * step(p.y, 1.); }
-        // 3: fashion — крупные журнальные срезы, эхо в красном и синем, вертикальный шлейф
+        const vec3 lime = vec3(.776, .957, .196), purple = vec3(.482, .271, 1.);
+        // 3: fashion — иконка режется на ламели, они волной переворачиваются и меняют расцветку
+        vec3 look3(vec2 p, float n) {
+          float w = icon(p).x;
+          w = smoothstep(.3, .7, texture2D(tex, clamp(p, 0., 1.)).r);
+          float k = mod(n, 3.);
+          if (k < .5) return vec3(w);
+          if (k < 1.5) return mix(lime, vec3(0.), w);
+          return mix(purple, lime, w);
+        }
         vec4 fashion(vec2 st) {
           float age = time - burst;
-          float g = clamp(power * (.75 + length(vel) * 6.) + exp(-age * 2.2) + kick, 0., 1.4);
-          float beat = time * 2.4, n = floor(beat), e = 1. - pow(1. - fract(beat), 5.);
-          float cutA = .42 + rnd(vec2(n, 2.)) * .24, cutB = .70 + rnd(vec2(n, 5.)) * .16;
-          float band = step(cutA, st.y) + step(cutB, st.y);
-          float from = rnd(vec2(band, n - 1.)) - .5, to = rnd(vec2(band, n)) - .5;
-          float shift = mix(from, to, e) * .34 * g + (mouse.x - .5) * (band - 1.) * .22 * power;
-          vec2 p = st - vec2(shift, 0.);
-          // шлейф: ниже линии пиксели вытягиваются вниз
-          float line = .62 + (mouse.y - .5) * .25 * power;
-          float col_ = rnd(vec2(floor(st.x * 90.), 7.));
-          float len = (.12 + col_ * .45) * g;
-          float smear = step(line, p.y) * step(p.y, line + len);
-          float drip = word(vec2(p.x, line)) * smear * (1. - (p.y - line) / max(len, .001));
-          float zoom = 1. + .55 * g;
-          float echo1 = word((p - .5) / zoom + .5 + vec2(.07 * g, 0.));
-          float echo2 = word((p - .5) * zoom + .5 - vec2(.09 * g, -.05 * g));
-          vec2 base = icon(p);
-          float main_ = word(p);
-          vec3 bg = vec3(dark > .5 ? 0. : base.x);
-          vec3 c = vec3(base.x); float a = base.y;
-          vec3 lime = vec3(.776, .957, .196), purple = vec3(.482, .271, 1.);
-          float r1 = max(word(p + vec2(.045 * g, 0.)) - main_, 0.), b1 = max(word(p - vec2(.045 * g, 0.)) - main_, 0.);
-          c = mix(c, lime, r1); c = mix(c, purple, b1);
-          a = max(a, max(r1, b1));
-          // контурное эхо крупнее и мельче основной надписи
-          float o1 = abs(echo1 - word((p - .5) / zoom + .5 + vec2(.07 * g + .014, .014)));
-          float o2 = abs(echo2 - word((p - .5) * zoom + .5 - vec2(.09 * g - .008, -.05 * g - .008)));
-          float k = smoothstep(.04, .3, g) * (1. - main_);
-          c = mix(c, lime, o1 * k); a = max(a, o1 * k);
-          c = mix(c, purple, o2 * k); a = max(a, o2 * k);
-          float dk = drip * (1. - main_);
-          c = mix(c, mix(vec3(dark > .5 ? 1. : .0), lime, step(.8, col_)), dark > .5 ? dk : dk * (1. - base.y)); a = max(a, dk);
-          // тонкие линии реза с метками, как на макете
-          float hair = (1. - step(.004, abs(st.y - cutA))) * step(-.35, st.x) * step(st.x, 1.35) * smoothstep(.15, .5, g);
-          float tick = (1. - step(.012, abs(st.y - cutB))) * step(1.08, st.x) * step(st.x, 1.2) * smoothstep(.15, .5, g);
-          c = mix(c, lime, max(hair, tick)); a = max(a, max(hair, tick));
-          // короткая вспышка: квадрат целиком уходит в лайм
-          float flash = step(.86, rnd(vec2(n, 11.))) * step(fract(beat), .22) * step(.35, g);
-          c = mix(c, mix(lime, vec3(0.), main_), flash * base.y);
-          return vec4(c * a, a);
+          float g = clamp(power + exp(-age * 1.6) * 1.2 + kick, 0., 1.);
+          float N = 8., i = floor(st.y * N), cy = (i + .5) / N;
+          if (i < 0. || i >= N) return vec4(0.);
+          float beat = time * .85 - i * .055 - (mouse.x - .5) * .25;
+          float f = smoothstep(0., .5, fract(beat));
+          float ang = f * 3.14159265 * smoothstep(0., .35, g);
+          float turned = step(1.5708, ang);
+          float n = (floor(beat) + turned) * step(.06, g);
+          float c = max(abs(cos(ang)), .02);
+          float y = (st.y - cy) * N;
+          // перспектива: ближний край ламели шире дальнего
+          float persp = 1. + sin(ang) * y * .34 * (turned > .5 ? -1. : 1.);
+          float slide = sin(time * 1.9 + i * .8) * .11 * g + (i - 3.5) * (mouse.x - .5) * .035 * g;
+          vec2 q = vec2((st.x - .5 - slide) / persp + .5, cy + y / c / N);
+          float inside = step(abs(y / c), .5 - .06 * g);
+          vec2 base = icon(vec2(q.x, clamp(q.y, .001, .999)));
+          float a = base.y * inside;
+          vec3 col = look3(q, n) * (1. - .55 * sin(ang) * (.5 - y * (turned > .5 ? -1. : 1.)));
+          col += pow(sin(ang), 6.) * .25;
+          vec4 front = vec4(col * a, a);
+          // цветные хвосты позади сдвинутых ламелей
+          float t1 = icon(vec2(st.x - .5 - slide * 2.3 + .5, st.y)).y, t2 = icon(vec2(st.x - .5 - slide * 3.6 + .5, st.y)).y;
+          float bar = step(abs(y), .07) * smoothstep(.15, .6, g);
+          vec4 back = vec4(lime, 1.) * t1 * bar;
+          back += vec4(purple, 1.) * t2 * step(abs(y - .24), .035) * smoothstep(.15, .6, g) * (1. - back.a);
+          return front + back * (1. - front.a);
+        }
+        // 4: портал — бесконечный закрученный тоннель из самой иконки
+        vec4 portal(vec2 st) {
+          float age = time - burst;
+          float g = clamp(power + exp(-age * 1.1) * 1.1 + kick * .7, 0., 1.);
+          float e = smoothstep(0., 1., g);
+          vec4 acc = vec4(0.);
+          float flow = fract(time * .55);
+          // от ближней копии к дальней
+          for (int j = 0; j < 11; j++) {
+            float d = float(j) - flow;
+            float sc = pow(.7, d - 2.);
+            float twist = (d - 2.) * (.2 * sin(time * .6) + (mouse.x - .5) * .5) * e;
+            vec2 c = vec2(.5) + (mouse - .5) * (d - 2.) * .09 * e;
+            vec2 q = st - c;
+            q = mat2(cos(twist), -sin(twist), sin(twist), cos(twist)) * q / sc + .5;
+            vec2 ic = icon(q);
+            if (ic.y <= 0.) continue;
+            float w = smoothstep(.3, .7, texture2D(tex, clamp(q, 0., 1.)).r);
+            vec2 b = abs(q - .5);
+            float edge = smoothstep(.462, .475, max(b.x, b.y));
+            float k = mod(float(j) + floor(time * .55), 2.);
+            vec3 neon = k < .5 ? lime : purple;
+            float body = max(w, edge);
+            // между буквами копия прозрачна, чтобы было видно глубину
+            float al = ic.y * max(body, .16) * smoothstep(0., 1., d) * (1. - smoothstep(7.5, 10., d));
+            vec3 colr = mix(vec3(0.), mix(neon, vec3(1.), w * step(abs(d - 2.), .7) * .8), body);
+            acc += vec4(colr * al, al) * (1. - acc.a);
+          }
+          vec2 rest_ = icon(st);
+          return mix(vec4(vec3(rest_.x) * rest_.y, rest_.y), acc, smoothstep(0., .45, g));
         }
         void main() {
-          vec2 st = (uv - .5) * 2. + .5;
+          vec2 st = (uv - .5) * 3. + .5;
           if (mode < 1.5) { gl_FragColor = soft(st); return; }
+          if (mode > 3.5) { gl_FragColor = portal(st); return; }
           if (mode > 2.5) { gl_FragColor = fashion(st); return; }
+          if (max(abs(st.x - .5), abs(st.y - .5)) > 1.) { gl_FragColor = vec4(0.); return; }
           vec2 d = st - mouse; float r = length(d); vec2 dir = d / max(r, .001);
           float lens = exp(-r * r * 14.) * power;
           float age = time - burst;
@@ -270,7 +302,7 @@
       box.addEventListener('pointercancel', leave)
       box.addEventListener('pointerup', (e) => { if (e.pointerType !== 'mouse') leave() })
       function init() {
-        const size = Math.round(240 * Math.min(devicePixelRatio, 3))
+        const size = Math.round(360 * Math.min(devicePixelRatio, 3))
         canvas.width = canvas.height = size; gl.viewport(0, 0, size, size)
         gl.bindTexture(gl.TEXTURE_2D, gl.createTexture())
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, img)
