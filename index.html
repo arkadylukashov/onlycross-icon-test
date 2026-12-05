@@ -43,10 +43,11 @@
     .middle > .segmented:last-child { position: fixed; left: 50%; top: calc(16px + env(safe-area-inset-top)); transform: translateX(-50%); }
     .loop svg { fill: currentColor; fill-opacity: 0; transition: fill-opacity .45s ease, transform .45s ease; }
     .loop.flash svg { fill-opacity: 1; transform: scale(1.08); }
-    /* желейная деформация табов: на наведении покачивается, на нажатии сплющивается */
-    button[data-key="fx"] { -webkit-tap-highlight-color: transparent; transform-origin: 50% 100%; will-change: transform; }
-    button[data-key="fx"] canvas { transform: translate(var(--dx, 0), var(--dy, 0)) skewX(var(--skew, 0deg)) scale(var(--sx, 1), var(--sy, 1)); transition: transform .35s cubic-bezier(.3, 2.2, .4, 1), opacity .2s; }
+    /* табы приподнимаются волной за курсором, выбранное превью оживает */
+    button[data-key="fx"] { -webkit-tap-highlight-color: transparent; transform-origin: 50% 100%; transform: translate(var(--tx, 0px), calc(var(--lift, 0) * -8px)) scale(calc(1 + var(--lift, 0) * .3 - var(--press, 0) * .08)); transition: transform .42s cubic-bezier(.22, 1, .36, 1), box-shadow .3s ease; }
+    button[data-key="fx"] canvas { transition: opacity .3s ease; }
     @media (hover: hover) { button[data-key="fx"]:hover canvas { opacity: 1; } }
+    @media (prefers-reduced-motion: reduce) { button[data-key="fx"] { transform: none; transition: none; } }
   </style>
 </head>
 <body>
@@ -486,6 +487,7 @@
       loop.addEventListener('click', () => auto(false, !looping))
       function draw() {
         const t = now()
+        if (peek) renderPeek(t)
         let flash = false, pulse = 0
         if (looping) {
           // один мягкий импульс: 1.5 с плавно нарастает и гаснет, затем 0.9 с ровная иконка
@@ -510,7 +512,7 @@
         look()
         gl.uniform1f(u.kick, kick)
         gl.drawArrays(gl.TRIANGLES, 0, 3)
-        frame = looping || hover || power > .002 || kick > .02 || t - burst < 3 ? requestAnimationFrame(draw) : 0
+        frame = peek || looping || hover || power > .002 || kick > .02 || t - burst < 3 ? requestAnimationFrame(draw) : 0
         if (!frame) rest()
       }
       function look() {
@@ -537,21 +539,75 @@
       })
       // превью под цифрами: кадр каждого эффекта, снятый тем же шейдером
       const shots = [...document.querySelectorAll('button[data-key="fx"]')].map((button) => {
-        const c = document.createElement('canvas'); c.width = c.height = 96; c.setAttribute('aria-hidden', 'true'); button.append(c)
+        const c = document.createElement('canvas'); c.width = c.height = 128; c.setAttribute('aria-hidden', 'true'); button.append(c)
         return [+button.dataset.value, c.getContext('2d')]
       })
       const poses = { 1: [.5, .62, .25], 2: [.5, .6, .3], 3: [.62, .55, 9], 4: [.86, .22, 9], 5: [.5, .5, 9], 6: [.4, .6, 9] }
+      function snap(mode, ctx) {
+        // увеличенным кубику и кинескопу нужен кадр пошире
+        const side = canvas.width, span = mode === 4 || mode === 5 ? 2.1 : 1.55
+        const from = side * (1 - (span - 1) / 2) / 3, crop = side * span / 3
+        ctx.clearRect(0, 0, 128, 128); ctx.drawImage(canvas, from, from, crop, crop, 0, 0, 128, 128)
+      }
+      // живое превью: эффект наведённого таба играет прямо в нём, клик пускает по нему волну
+      let peek = 0, peekPower = 0, peekBurst = -100
+      function renderPeek(t) {
+        peekPower += (1 - peekPower) * .08
+        look()
+        gl.uniform1f(u.mode, peek)
+        gl.uniform2f(u.mouse, .5 + .24 * Math.sin(t * 1.5), .56 + .18 * Math.sin(t * 2.2))
+        gl.uniform2f(u.vel, .006 * Math.cos(t * 1.5), 0); gl.uniform1f(u.kick, 0)
+        gl.uniform1f(u.power, peekPower); gl.uniform1f(u.time, t % 1000); gl.uniform1f(u.burst, peekBurst % 1000)
+        gl.drawArrays(gl.TRIANGLES, 0, 3)
+        snap(peek, shots[peek - 1][1])
+      }
+      function dock() {
+        if (matchMedia('(prefers-reduced-motion: reduce)').matches) return
+        const tabs = [...document.querySelectorAll('button[data-key="fx"]')], bar = tabs[0].parentElement
+        let timer = 0
+        const show = (mode) => {
+          if (mode === peek) return
+          if (peek) thumbs()
+          peek = mode; peekPower = 0; peekBurst = -100; wake()
+        }
+        function wave(x) {
+          const left = bar.getBoundingClientRect().left
+          const near = tabs.map((tab) => { const d = (x - left - tab.offsetLeft - tab.offsetWidth / 2) / 84; return Math.abs(d) < 1 ? Math.cos(d * Math.PI / 2) ** 2 : 0 })
+          tabs.forEach((tab, i) => {
+            // соседи расступаются, чтобы увеличенный таб их не накрывал
+            const push = near.reduce((sum, n, j) => sum + (j < i ? n : j > i ? -n : 0), 0) * 6.5
+            tab.style.setProperty('--lift', near[i].toFixed(3)); tab.style.setProperty('--tx', `${push.toFixed(2)}px`)
+            tab.style.zIndex = Math.round(near[i] * 10)
+          })
+        }
+        const calm = () => { tabs.forEach((tab) => ['--lift', '--tx', '--press'].forEach((k) => tab.style.removeProperty(k))); show(0) }
+        const over = (e) => {
+          clearTimeout(timer); wave(e.clientX)
+          const tab = document.elementFromPoint(e.clientX, e.clientY)?.closest('button[data-key="fx"]')
+          if (tab) show(+tab.dataset.value)
+        }
+        bar.addEventListener('pointermove', over)
+        bar.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') calm() })
+        bar.addEventListener('pointerdown', (e) => {
+          over(e)
+          const tab = e.target.closest('button[data-key="fx"]')
+          if (tab) { tab.style.setProperty('--press', 1); peekBurst = now() }
+        })
+        const lift = (e) => {
+          tabs.forEach((tab) => tab.style.removeProperty('--press'))
+          if (e.pointerType !== 'mouse') timer = setTimeout(calm, 900)
+        }
+        bar.addEventListener('pointerup', lift)
+        bar.addEventListener('pointercancel', lift)
+      }
       function thumbs() {
         look()
-        const side = canvas.width
         for (const [mode, ctx] of shots) {
           const [mx, my, age] = poses[mode], t = mode === 6 ? 7.82 : 3.37
           gl.uniform1f(u.mode, mode); gl.uniform2f(u.mouse, mx, my); gl.uniform2f(u.vel, .012, 0)
           gl.uniform1f(u.power, 1); gl.uniform1f(u.kick, 0); gl.uniform1f(u.time, t); gl.uniform1f(u.burst, t - age)
           gl.drawArrays(gl.TRIANGLES, 0, 3)
-          // увеличенным кубику и кинескопу нужен кадр пошире, иначе режет буквы
-          const span = mode === 4 || mode === 5 ? 2.1 : 1.55, from = side * (1 - (span - 1) / 2) / 3, crop = side * span / 3
-          ctx.clearRect(0, 0, 96, 96); ctx.drawImage(canvas, from, from, crop, crop, 0, 0, 96, 96)
+          snap(mode, ctx)
         }
         look(); gl.uniform2f(u.mouse, ...pos)
       }
@@ -586,7 +642,7 @@
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, img)
         for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v)
         newsprint()
-        box.append(canvas); box.classList.add('live'); thumbs(); rest(); setTimeout(twitch, 1200); setTimeout(restore, 300)
+        box.append(canvas); box.classList.add('live'); thumbs(); rest(); dock(); setTimeout(twitch, 1200); setTimeout(restore, 300)
       }
       // вторая текстура: плотный мелкий набор и штрихкоды для коллажа
       function newsprint() {
@@ -611,36 +667,6 @@
         gl.uniform1i(u.paper, 1); gl.activeTexture(gl.TEXTURE0)
       }
       img.decode().then(init)
-    })()
-  </script>
-  <script>
-    ;(() => {
-      const calm = matchMedia('(prefers-reduced-motion: reduce)')
-      const shape = (list) => list.map(([x, y, skew = 0, up = 0]) => ({ transform: `translateY(${up}px) skewX(${skew}deg) scale(${x}, ${y})` }))
-      const hover = shape([[1, 1], [1.2, .84, 0, 0], [.88, 1.18, -7, -7], [1.1, .93, 5, -4], [.96, 1.05, -3, -5], [1.02, .99, 1, -4], [1, 1, 0, -4]])
-      const press = shape([[1, 1], [1.38, .62], [.74, 1.34, 9, -10], [1.18, .85, -6], [.92, 1.1, 4, -3], [1.04, .97, -2], [1, 1]])
-      document.querySelectorAll('button[data-key="fx"]').forEach((button) => {
-        let rise, squash
-        const play = (frames, duration, fill) => calm.matches ? null : button.animate(frames, { duration, easing: 'ease-out', fill })
-        const vars = (v) => Object.entries(v).forEach(([k, x]) => button.style.setProperty(k, x))
-        const reset = () => ['--dx', '--dy', '--skew', '--sx', '--sy'].forEach((k) => button.style.removeProperty(k))
-        button.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') rise = play(hover, 560, 'forwards') })
-        // картинка внутри тянется за курсором, как мягкая
-        button.addEventListener('pointermove', (e) => {
-          if (calm.matches) return
-          const r = button.getBoundingClientRect(), x = (e.clientX - r.x) / r.width - .5, y = (e.clientY - r.y) / r.height - .5
-          vars({ '--dx': `${x * 7}px`, '--dy': `${y * 7}px`, '--skew': `${x * y * -38}deg`, '--sx': 1.08 + Math.abs(x) * .3, '--sy': 1.08 + Math.abs(y) * .3 })
-        })
-        button.addEventListener('pointerleave', () => {
-          reset()
-          if (!rise) return
-          rise.cancel(); rise = null
-          play(shape([[1, 1, 0, -4], [1.1, .9], [.97, 1.04], [1, 1]]), 320)
-        })
-        button.addEventListener('pointerdown', () => { squash?.cancel(); squash = play(press, 620) })
-        button.addEventListener('pointerup', (e) => { if (e.pointerType !== 'mouse') reset() })
-        button.addEventListener('pointercancel', reset)
-      })
     })()
   </script>
 </body>
