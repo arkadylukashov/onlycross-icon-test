@@ -50,7 +50,7 @@
       <button data-key="fx" data-value="1" aria-label="Лёгкий глитч">1</button>
       <button data-key="fx" data-value="2" aria-label="Жёсткий глитч">2</button>
       <button data-key="fx" data-value="3" aria-label="Fashion глитч">3</button>
-      <button data-key="fx" data-value="4" aria-label="Портал">4</button>
+      <button data-key="fx" data-value="4" aria-label="Объём">4</button>
     </div>
     <div class="segmented">
       <button class="play" aria-label="Запустить эффект" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="icon-play" d="M8 5v14l11-7z"/><path class="icon-pause" d="M9 5v14M15 5v14"/></svg></button>
@@ -146,41 +146,88 @@
           back += vec4(purple, 1.) * t2 * step(abs(y - .24), .035) * smoothstep(.15, .6, g) * (1. - back.a);
           return front + back * (1. - front.a);
         }
-        // 4: портал — бесконечный закрученный тоннель из самой иконки
-        vec4 portal(vec2 st) {
+        // 4: объём — глянцевый лаковый брусок с выпуклыми буквами и студийными бликами
+        float slab(vec3 p, float h, float e) {
+          float R = max(corner * 2., e);
+          vec2 q = abs(p.xy) - 1. + R;
+          vec2 w = vec2(length(max(q, 0.)) + min(max(q.x, q.y), 0.) - R + e, abs(p.z) - h + e);
+          return min(max(w.x, w.y), 0.) + length(max(w, 0.)) - e;
+        }
+        float letter(vec2 p) {
+          vec2 q = p * .5 + .5;
+          if (q.x < 0. || q.x > 1. || q.y < 0. || q.y > 1.) return 0.;
+          return texture2D(tex, q).r;
+        }
+        // отражение студии: большой софтбокс сверху, узкая полоса справа и цветные контровые
+        vec3 studio(vec3 r) {
+          float sweep = sin(time * .5) * .25;
+          vec3 c = vec3(.012);
+          c += vec3(1.) * smoothstep(.2, .75, -r.y + r.x * .45 + sweep) * .42;
+          c += vec3(1.) * exp(-pow((r.x - .62 - sweep) * 11., 2.)) * .7;
+          c += purple * exp(-pow((r.x + .75) * 3., 2.)) * .85;
+          c += lime * exp(-pow((r.y - .72) * 4., 2.)) * .55;
+          return c;
+        }
+        vec4 solid(vec2 st) {
           float age = time - burst;
-          float g = clamp(power + exp(-age * 1.1) * 1.1 + kick * .7, 0., 1.);
-          float e = smoothstep(0., 1., g);
-          vec4 acc = vec4(0.);
-          float flow = fract(time * .55);
-          // от ближней копии к дальней
-          for (int j = 0; j < 11; j++) {
-            float d = float(j) - flow;
-            float sc = pow(.7, d - 2.);
-            float twist = (d - 2.) * (.2 * sin(time * .6) + (mouse.x - .5) * .5) * e;
-            vec2 c = vec2(.5) + (mouse - .5) * (d - 2.) * .09 * e;
-            vec2 q = st - c;
-            q = mat2(cos(twist), -sin(twist), sin(twist), cos(twist)) * q / sc + .5;
-            vec2 ic = icon(q);
-            if (ic.y <= 0.) continue;
-            float w = smoothstep(.3, .7, texture2D(tex, clamp(q, 0., 1.)).r);
-            vec2 b = abs(q - .5);
-            float edge = smoothstep(.462, .475, max(b.x, b.y));
-            float k = mod(float(j) + floor(time * .55), 2.);
-            vec3 neon = k < .5 ? lime : purple;
-            float body = max(w, edge);
-            // между буквами копия прозрачна, чтобы было видно глубину
-            float al = ic.y * max(body, .16) * smoothstep(0., 1., d) * (1. - smoothstep(7.5, 10., d));
-            vec3 colr = mix(vec3(0.), mix(neon, vec3(1.), w * step(abs(d - 2.), .7) * .8), body);
-            acc += vec4(colr * al, al) * (1. - acc.a);
+          float g = smoothstep(0., 1., clamp(power + exp(-age * 1.3) + kick * .6, 0., 1.));
+          vec2 flatIcon = icon(st);
+          vec4 rest_ = vec4(vec3(flatIcon.x) * flatIcon.y, flatIcon.y);
+          if (g < .002) return rest_;
+          vec2 s = (st - .5) * 2.;
+          float ay = ((mouse.x - .5) * 1.15 + sin(time * .7) * .12) * g;
+          float ax = (-(mouse.y - .5) * .9 + cos(time * .55) * .09) * g - exp(-age * 3.) * sin(age * 14.) * .22;
+          mat3 rot = mat3(cos(ay), 0., -sin(ay), 0., 1., 0., sin(ay), 0., cos(ay)) * mat3(1., 0., 0., 0., cos(ax), sin(ax), 0., -sin(ax), cos(ax));
+          // умножение вектора слева — это поворот обратно, в координаты бруска
+          vec3 ro = vec3(0., 0., 6.), rd = normalize(vec3(s, 0.) - ro);
+          ro = ro * rot; rd = rd * rot;
+          float h = .004 + .27 * g, e = .002 + .11 * g;
+          float t = 4., near_ = 10., d = 0.;
+          for (int i = 0; i < 48; i++) {
+            d = slab(ro + rd * t, h, e); near_ = min(near_, d);
+            if (d < .0015 || t > 9.) break;
+            t += d;
           }
-          vec2 rest_ = icon(st);
-          return mix(vec4(vec3(rest_.x) * rest_.y, rest_.y), acc, smoothstep(0., .45, g));
+          float alpha = 1. - smoothstep(.0015, .012, near_);
+          vec3 p = ro + rd * t, col = vec3(0.);
+          if (alpha > 0.) {
+            vec2 k = vec2(.003, 0.);
+            vec3 n = normalize(vec3(slab(p + k.xyy, h, e) - slab(p - k.xyy, h, e), slab(p + k.yxy, h, e) - slab(p - k.yxy, h, e), slab(p + k.yyx, h, e) - slab(p - k.yyx, h, e)));
+            vec3 nw = rot * n, view = rot * rd;
+            // слегка выгнутая грань, чтобы блик плавно скользил по плоскости
+            nw = normalize(nw + (rot * vec3(p.xy * .22, 0.)) * g);
+            float fres = .22 + .78 * pow(1. - max(dot(nw, -view), 0.), 3.);
+            col = studio(reflect(view, nw)) * (.35 + fres);
+          }
+          // буквы приподняты над гранью: идём по слоям сверху вниз
+          float lift = .15 * g, found = 0., level = 0.;
+          if (rd.z < -.01) for (int i = 0; i < 14; i++) {
+            float l = 1. - float(i) / 13.;
+            vec3 q = ro + rd * ((h + lift * l - ro.z) / rd.z);
+            float w = smoothstep(.35, .65, letter(q.xy));
+            if (w > .01) { found = w; level = l; p = q; break; }
+          }
+          if (found > 0.) {
+            vec2 k = vec2(.035, 0.);
+            vec2 slope = vec2(letter(p.xy + k.xy) - letter(p.xy - k.xy), letter(p.xy + k.yx) - letter(p.xy - k.yx));
+            vec3 nw = rot * normalize(vec3(-slope * .7 * g + p.xy * .1 * g, 1.));
+            vec3 r = reflect(rot * rd, nw);
+            vec3 face = vec3(.86 + .14 * (-p.y)) + studio(r) * .35 * g;
+            vec3 side = mix(vec3(.16), purple * .75, smoothstep(-.6, .8, -p.x)) * (.5 + level * .7);
+            vec3 ink_ = mix(side, face, smoothstep(.86, 1., level));
+            col = mix(col, ink_, found); alpha = max(alpha, found);
+          }
+          vec4 body = vec4(clamp(col, 0., 1.) * alpha, alpha);
+          // мягкая тень под объектом на светлой теме и свечение на тёмной
+          float halo = exp(-pow(length((s - vec2(0., .35 * g)) * vec2(.85, 1.25)), 2.) * 1.1) * g;
+          vec4 under = dark > .5 ? vec4(purple * halo * .22, halo * .22) : vec4(0., 0., 0., halo * .2);
+          vec4 out_ = body + under * (1. - body.a);
+          return mix(rest_, out_, smoothstep(0., .12, g));
         }
         void main() {
           vec2 st = (uv - .5) * 3. + .5;
           if (mode < 1.5) { gl_FragColor = soft(st); return; }
-          if (mode > 3.5) { gl_FragColor = portal(st); return; }
+          if (mode > 3.5) { gl_FragColor = solid(st); return; }
           if (mode > 2.5) { gl_FragColor = fashion(st); return; }
           if (max(abs(st.x - .5), abs(st.y - .5)) > 1.) { gl_FragColor = vec4(0.); return; }
           vec2 d = st - mouse; float r = length(d); vec2 dir = d / max(r, .001);
