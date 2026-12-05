@@ -18,7 +18,7 @@
     .logo { width: 120px; height: 120px; box-sizing: border-box; border: 1px solid var(--border); background: #000; overflow: hidden; }
     .logo img { display: block; width: 100%; height: 100%; }
     :root[data-corners="round"] .logo { border-radius: 27px; }
-    .controls { position: fixed; left: 20px; right: 20px; bottom: calc(16px + env(safe-area-inset-bottom)); display: flex; justify-content: space-between; }
+    .controls { align-items: center; position: fixed; left: 20px; right: 20px; bottom: calc(16px + env(safe-area-inset-bottom)); display: flex; justify-content: space-between; }
     .segmented { display: flex; gap: 2px; padding: 2px; border-radius: 10px; background: var(--track); }
     button { display: grid; place-items: center; width: 36px; height: 32px; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--muted); cursor: pointer; }
     button[aria-pressed="true"] { background: var(--on); color: var(--text); }
@@ -28,9 +28,12 @@
     .logo.live { overflow: visible; background: none; border-color: transparent; }
     .logo.live img { visibility: hidden; }
     .logo canvas { position: absolute; left: -121px; top: -121px; width: 360px; height: 360px; pointer-events: none; }
-    button[data-key="fx"] { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; width: 44px; height: 66px; font: 600 12px -apple-system, sans-serif; }
-    button[data-key="fx"] canvas { width: 40px; height: 40px; opacity: .55; }
+    button[data-key="fx"] { position: relative; isolation: isolate; width: 44px; height: 44px; overflow: hidden; }
+    button[data-key="fx"] canvas { position: absolute; z-index: -1; left: 2px; top: 2px; width: 40px; height: 40px; opacity: .6; }
+    button[data-key="fx"] span { position: absolute; right: 3px; bottom: 3px; min-width: 13px; height: 13px; border-radius: 4px; background: var(--on); color: var(--muted); font: 700 9px/13px -apple-system, sans-serif; text-align: center; }
+    button[data-key="fx"][aria-pressed="true"] { box-shadow: inset 0 0 0 1.5px var(--text); }
     button[data-key="fx"][aria-pressed="true"] canvas { opacity: 1; }
+    button[data-key="fx"][aria-pressed="true"] span { background: var(--text); color: var(--bg); }
     .middle { display: flex; align-items: center; gap: 6px; }
     @media (max-width: 620px) {
       .controls { flex-wrap: wrap; row-gap: 10px; }
@@ -49,12 +52,12 @@
     </div>
     <div class="middle">
     <div class="segmented">
-      <button data-key="fx" data-value="1" aria-label="Лёгкий глитч">1</button>
-      <button data-key="fx" data-value="2" aria-label="Жёсткий глитч">2</button>
-      <button data-key="fx" data-value="3" aria-label="Fashion коллаж">3</button>
-      <button data-key="fx" data-value="4" aria-label="Объём">4</button>
-      <button data-key="fx" data-value="5" aria-label="Телевизор">5</button>
-      <button data-key="fx" data-value="6" aria-label="Fashion коллаж в движении">6</button>
+      <button data-key="fx" data-value="1" aria-label="Лёгкий глитч"><span>1</span></button>
+      <button data-key="fx" data-value="2" aria-label="Жёсткий глитч"><span>2</span></button>
+      <button data-key="fx" data-value="3" aria-label="Fashion коллаж"><span>3</span></button>
+      <button data-key="fx" data-value="4" aria-label="Объём"><span>4</span></button>
+      <button data-key="fx" data-value="5" aria-label="Телевизор"><span>5</span></button>
+      <button data-key="fx" data-value="6" aria-label="Fashion коллаж в движении"><span>6</span></button>
     </div>
     <div class="segmented">
       <button class="play" aria-label="Запустить эффект" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="icon-play" d="M8 5v14l11-7z"/><path class="icon-pause" d="M9 5v14M15 5v14"/></svg></button>
