@@ -286,49 +286,94 @@
           vec4 out_ = acc + under * (1. - acc.a);
           return mix(rest_, out_, smoothstep(0., .07, g));
         }
-        // 5: телевизор — тот же квадрат становится экраном со случайными помехами
+        // 5: телевизор — выпуклый кинескоп с аналоговым сигналом: смаз по строке, двоение, зерно, люминофор
         float tvInk(vec2 p) { return (p.x < 0. || p.x > 1. || p.y < 0. || p.y > 1.) ? 0. : texture2D(tex, p).r; }
+        // шум, вытянутый вдоль строки, как у эфирной помехи
+        float grain(float x, float seed) {
+          float i = floor(x), f = fract(x); f = f * f * (3. - 2. * f);
+          return mix(rnd(vec2(i, seed)), rnd(vec2(i + 1., seed)), f);
+        }
+        // яркость после узкой полосы пропускания: мягкий фронт и тёмный выброс за буквой
+        float signal(vec2 p, float soft) {
+          float v = tvInk(p) * .34 + tvInk(p - vec2(soft, 0.)) * .27 + tvInk(p + vec2(soft, 0.)) * .17
+                  + tvInk(p - vec2(soft * 2.2, 0.)) * .16 + tvInk(p - vec2(soft * 3.6, 0.)) * .1;
+          return v - (tvInk(p - vec2(soft * 6.5, 0.)) - tvInk(p - vec2(soft * 4.5, 0.))) * .14;
+        }
         vec4 tv(vec2 st) {
           float age = time - burst;
-          float g = smoothstep(0., 1., clamp(power + exp(-age * 1.5) + kick, 0., 1.));
-          vec2 frame_ = icon(st);
-          if (frame_.y <= 0.) return vec4(0.);
-          float tick = floor(time * 18.);
-          // случайные срывы сигнала: то спокойно, то резко
-          float storm = step(.72, rnd(vec2(floor(time * 2.3), 4.)));
-          float amp = g * (.45 + .55 * storm + exp(-age * 3.) + min(length(vel) * 8., .6));
-          vec2 c = st - .5;
-          vec2 p = .5 + c * (1. + dot(c, c) * .16 * g);
-          // изредка уплывает кадровая развёртка
-          float roll = step(.9, rnd(vec2(floor(time * 1.4), 9.))) * g;
-          p.y = mix(p.y, fract(p.y + fract(time * 1.4)), roll);
-          float line = floor(p.y * 90.);
-          p.x += (rnd(vec2(line, tick)) - .5) * .016 * amp;
-          p.x += sin(p.y * 55. + time * 17.) * .028 * amp * exp(-pow((p.y - fract(time * .37) * 1.4 + .2) * 9., 2.));
-          float band = floor(p.y * 11. + rnd(vec2(tick, 2.)) * 11.);
-          p.x += step(1. - .2 * amp, rnd(vec2(band, tick))) * (rnd(vec2(band, tick + 5.)) - .5) * .32 * amp;
-          float split = .006 * g + .018 * amp * storm;
-          vec3 col = vec3(tvInk(p + vec2(split, 0.)), tvInk(p), tvInk(p - vec2(split, 0.)));
-          // шлейф от сигнала вправо
-          col += (tvInk(p - vec2(.035, 0.)) * .22 + tvInk(p - vec2(.07, 0.)) * .1) * g;
-          // чёрный на экране не до конца чёрный
-          col = col * (1. - .12 * g) + .035 * g;
-          float snow = rnd(floor(st * 150.) + fract(tick * .137) * 91.);
-          float drift = rnd(vec2(floor(st.x * 38.), line + tick));
-          col += (snow - .5) * (.22 + .3 * storm) * g;
-          col = mix(col, vec3(snow), (.07 + .3 * storm * step(.6, rnd(vec2(floor(time * 7.), 1.)))) * g);
-          // полосы помех: рваные строки из «снега»
-          float row = floor(st.y * 22. + floor(time * 9.) * 3.7);
-          float noisy = step(1. - .16 * amp, rnd(vec2(row, floor(time * 9.))));
-          col = mix(col, vec3(drift * snow * 1.5 + col.g * .4), noisy * .85);
-          // медленная яркая полоса, ползущая сверху вниз
-          col += exp(-pow((st.y - fract(time * .23) * 1.5 + .25) * 8., 2.)) * .13 * g;
-          col *= 1. - .3 * g * (.5 + .5 * sin(st.y * 377.));
-          col *= 1. - dot(c, c) * 1.1 * g;
-          col *= 1. + (rnd(vec2(tick, 7.)) - .5) * .16 * g;
-          col = mix(vec3(frame_.x), clamp(col, 0., 1.), smoothstep(0., .25, g));
-          col = mix(col, vec3(.227), dark * smoothstep(.492, .498, max(abs(c.x), abs(c.y))) * (1. - corner * 4.));
-          return vec4(col * frame_.y, frame_.y);
+          float g = smoothstep(0., 1., clamp(power + exp(-age * 1.6), 0., 1.));
+          vec2 flatIcon = icon(st);
+          vec4 rest_ = vec4(vec3(flatIcon.x) * flatIcon.y, flatIcon.y);
+          if (g < .002) return rest_;
+          float size = 1. + .7 * g;
+          vec2 c = (st - .5) / size;
+          // выпуклость стекла
+          vec2 b = c * (1. + (c.yx * c.yx) * .22 * g);
+          float R = max(corner, .004 + .075 * g);
+          vec2 q = abs(b) - .5 + R;
+          float sd = length(max(q, 0.)) + min(max(q.x, q.y), 0.) - R;
+          float alpha = 1. - smoothstep(-.004, .004, sd);
+          vec2 p = b + .5;
+          float t = mod(time, 100.), field = floor(t * 30.);
+          // сигнал то держится, то плавно пропадает
+          float bad = smoothstep(.52, .86, grain(t * 1.1, 3.)) + exp(-age * 3.5) + min(length(vel) * 5., .5);
+          bad = clamp(bad, 0., 1.);
+          const float LINES = 104.;
+          float line = floor(p.y * LINES);
+          // строчная синхронизация: мелкое дрожание, волна при срыве и перекошенный низ кадра
+          float jit = (grain(line * .21 + t * 23., 5.) - .5) * (.004 + .018 * bad);
+          jit += (rnd(vec2(line, field)) - .5) * .0035;
+          float tearY = fract(t * .19) * 1.7 - .35;
+          float tear = exp(-pow((p.y - tearY) * 15., 2.));
+          jit += tear * (grain(line * .55 + t * 40., 8.) - .35) * (.025 + .11 * bad);
+          float head = smoothstep(.935, 1., p.y);
+          jit += head * head * (.07 + (grain(line * .9 + t * 31., 2.) - .5) * .12);
+          vec2 sp = vec2(p.x + jit * g, (line + .5) / LINES);
+          sp.y = mix(p.y, sp.y, .55);
+          float soft = .0048 + .006 * bad;
+          float split = .0035 + .008 * bad;
+          vec3 col = vec3(signal(sp + vec2(split, 0.), soft), signal(sp, soft), signal(sp - vec2(split, 0.), soft));
+          // отражённый сигнал: бледный двойник правее
+          col += signal(sp - vec2(.055 + .03 * bad, .004), soft * 1.8) * (.12 + .14 * bad);
+          // свечение люминофора вокруг светлого
+          float bloom = 0.;
+          for (int i = 0; i < 14; i++) { float f = float(i), an = f * 2.39996; bloom += tvInk(sp + vec2(cos(an), sin(an)) * sqrt((f + .5) / 14.) * .055); }
+          col += bloom / 14. * vec3(.2, .23, .27);
+          col = col * .9 + vec3(.04, .046, .055);
+          // зерно эфира и короткие белые выпадения с хвостом
+          float n = grain(p.x * 230. + rnd(vec2(field, line)) * 90., line + field * 7.13) - .5;
+          float n2 = grain(p.x * 75. + field * 3.7, line * 1.7 + field) - .5;
+          col += n * (.17 + .33 * bad) + n2 * (.06 + .16 * bad);
+          col.r += n2 * .045; col.b -= n2 * .045;
+          float drop = step(.994 - .018 * bad, rnd(vec2(line, field + 11.)));
+          float from = rnd(vec2(field, line + 4.)), run = p.x - from;
+          col += drop * step(0., run) * exp(-run * 14.) * (.45 + grain(p.x * 160., line) * .8);
+          float snow = grain(p.x * 190. + field * 17., line + field * 3.1);
+          col = mix(col, vec3(pow(snow, 1.7) * 1.15), clamp(tear * (.25 + .55 * bad) * grain(p.x * 9. + t * 20., line) * 1.4 + head * .75, 0., 1.));
+          // бегущая полоса наводки и мерцание
+          col *= 1. + .13 * sin((p.y - t * .33) * 6.2832) + (grain(t * 24., 1.) - .5) * .09;
+          // развёртка: яркие строки толще тёмных
+          float lum = clamp(dot(col, vec3(.3, .6, .1)), 0., 1.);
+          float beam = abs(fract(p.y * LINES) - .5) * 2.;
+          col *= mix(1., 1.22 - pow(beam, mix(1.6, 4.5, lum)) * .72, g);
+          // триады люминофора по физическим пикселям, со сдвигом через строку
+          float slot = mod(floor(gl_FragCoord.x) + mod(line, 2.), 3.);
+          vec3 triad = slot < .5 ? vec3(1.3, .82, .82) : slot < 1.5 ? vec3(.82, 1.3, .82) : vec3(.82, .82, 1.3);
+          col *= mix(vec3(1.), triad, g * .75);
+          col *= 1. - smoothstep(.24, .72, length(c * vec2(1., 1.08))) * .75 * g;
+          // стекло: отражение окна и мягкая тень у кромки
+          vec2 w = b - vec2(-.2 - (mouse.x - .5) * .12, -.27 - (mouse.y - .5) * .1);
+          col += exp(-dot(w * vec2(2.8, 5.2), w * vec2(2.8, 5.2))) * vec3(.1, .11, .125) * g;
+          col *= 1. - smoothstep(-.06, 0., sd) * .65 * g;
+          col += smoothstep(.012, 0., abs(sd + .008)) * .11 * smoothstep(.1, -.5, b.y) * g;
+          col = mix(vec3(tvInk(p)), clamp(col, 0., 1.), smoothstep(0., .3, g));
+          col = mix(col, vec3(.227), dark * (1. - g) * smoothstep(-.012, -.005, sd));
+          vec4 body = vec4(col * alpha, alpha);
+          // свет экрана на фоне
+          float spill = exp(-max(sd, 0.) * 9.) * g * (1. - smoothstep(1.2, 1.45, max(abs(st.x - .5), abs(st.y - .5))));
+          spill *= .9 + .2 * grain(t * 18., 6.);
+          vec4 under = dark > .5 ? vec4(vec3(.5, .58, .72) * spill * .13, spill * .13) : vec4(0., 0., 0., spill * .22);
+          return body + under * (1. - body.a);
         }
         void main() {
           vec2 st = (uv - .5) * 3. + .5;
@@ -432,7 +477,7 @@
       }
       // в покое иконка иногда дёргается сама
       function twitch() {
-        if (['2', '3', '5'].includes(document.documentElement.dataset.fx)) { kick = .35 + Math.random() * .5; wake() }
+        if (['2', '3'].includes(document.documentElement.dataset.fx)) { kick = .35 + Math.random() * .5; wake() }
         setTimeout(twitch, 1800 + Math.random() * 3200)
       }
       document.querySelector('.controls').addEventListener('click', (e) => {
