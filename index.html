@@ -43,6 +43,7 @@
     .middle > .segmented:last-child { position: fixed; left: 50%; top: calc(16px + env(safe-area-inset-top)); transform: translateX(-50%); }
     .loop svg { fill: currentColor; fill-opacity: 0; transition: fill-opacity .45s ease, transform .45s ease; }
     .loop.flash svg { fill-opacity: 1; transform: scale(1.08); }
+    .middle > .segmented:first-child { position: relative; }
     /* табы приподнимаются волной за курсором, выбранное превью оживает */
     button[data-key="fx"] { -webkit-tap-highlight-color: transparent; transform-origin: 50% 100%; transform: translate(var(--tx, 0px), calc(var(--lift, 0) * -8px)) scale(calc(1 + var(--lift, 0) * .3 - var(--press, 0) * .08)); transition: transform .42s cubic-bezier(.22, 1, .36, 1), box-shadow .3s ease; }
     button[data-key="fx"] canvas { transition: opacity .3s ease; }
