@@ -313,7 +313,8 @@
           vec2 q = abs(b) - .5 + R;
           float sd = length(max(q, 0.)) + min(max(q.x, q.y), 0.) - R;
           float alpha = 1. - smoothstep(-.004, .004, sd);
-          vec2 p = b + .5;
+          // чуть отодвигаем картинку от кромки, чтобы выпуклость не срезала последнюю букву
+          vec2 p = b * (1. + .08 * g) + vec2(.5 + .022 * g, .5 + .012 * g);
           float t = mod(time, 100.), field = floor(t * 30.);
           // сигнал то держится, то плавно пропадает
           float bad = smoothstep(.52, .86, grain(t * 1.1, 3.)) + exp(-age * 3.5) + min(length(vel) * 5., .5);
