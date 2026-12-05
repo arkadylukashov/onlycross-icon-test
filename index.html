@@ -118,25 +118,25 @@
           float main_ = word(p);
           vec3 bg = vec3(dark > .5 ? 0. : base.x);
           vec3 c = vec3(base.x); float a = base.y;
-          vec3 red = vec3(1., .09, .16), blue = vec3(.08, .25, 1.);
+          vec3 lime = vec3(.776, .957, .196), purple = vec3(.482, .271, 1.);
           float r1 = max(word(p + vec2(.045 * g, 0.)) - main_, 0.), b1 = max(word(p - vec2(.045 * g, 0.)) - main_, 0.);
-          c = mix(c, red, r1); c = mix(c, blue, b1);
+          c = mix(c, lime, r1); c = mix(c, purple, b1);
           a = max(a, max(r1, b1));
           // контурное эхо крупнее и мельче основной надписи
           float o1 = abs(echo1 - word((p - .5) / zoom + .5 + vec2(.07 * g + .014, .014)));
           float o2 = abs(echo2 - word((p - .5) * zoom + .5 - vec2(.09 * g - .008, -.05 * g - .008)));
           float k = smoothstep(.04, .3, g) * (1. - main_);
-          c = mix(c, red, o1 * k); a = max(a, o1 * k);
-          c = mix(c, blue, o2 * k); a = max(a, o2 * k);
+          c = mix(c, lime, o1 * k); a = max(a, o1 * k);
+          c = mix(c, purple, o2 * k); a = max(a, o2 * k);
           float dk = drip * (1. - main_);
-          c = mix(c, mix(vec3(dark > .5 ? 1. : .0), red, step(.8, col_)), dark > .5 ? dk : dk * (1. - base.y)); a = max(a, dk);
+          c = mix(c, mix(vec3(dark > .5 ? 1. : .0), lime, step(.8, col_)), dark > .5 ? dk : dk * (1. - base.y)); a = max(a, dk);
           // тонкие линии реза с метками, как на макете
           float hair = (1. - step(.004, abs(st.y - cutA))) * step(-.35, st.x) * step(st.x, 1.35) * smoothstep(.15, .5, g);
           float tick = (1. - step(.012, abs(st.y - cutB))) * step(1.08, st.x) * step(st.x, 1.2) * smoothstep(.15, .5, g);
-          c = mix(c, red, max(hair, tick)); a = max(a, max(hair, tick));
-          // короткая вспышка: квадрат целиком уходит в красный
+          c = mix(c, lime, max(hair, tick)); a = max(a, max(hair, tick));
+          // короткая вспышка: квадрат целиком уходит в лайм
           float flash = step(.86, rnd(vec2(n, 11.))) * step(fract(beat), .22) * step(.35, g);
-          c = mix(c, mix(red, vec3(1.), main_), flash * base.y);
+          c = mix(c, mix(lime, vec3(0.), main_), flash * base.y);
           return vec4(c * a, a);
         }
         void main() {
