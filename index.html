@@ -153,83 +153,78 @@
           col = mix(vec3(base.x), clamp(col, 0., 1.), smoothstep(0., .5, g));
           return vec4(col * base.y, base.y);
         }
-        // 4: объём — глянцевый лаковый брусок с выпуклыми буквами и студийными бликами
-        float slab(vec3 p, float h, float e) {
-          float R = max(corner * 2., e);
-          vec2 q = abs(p.xy) - 1. + R;
-          vec2 w = vec2(length(max(q, 0.)) + min(max(q.x, q.y), 0.) - R + e, abs(p.z) - h + e);
-          return min(max(w.x, w.y), 0.) + length(max(w, 0.)) - e;
-        }
+        // 4: объём — крупная карточка со слоями: мягкий свет, точечная сетка, неоновые буквы над поверхностью
         float letter(vec2 p) {
           vec2 q = p * .5 + .5;
           if (q.x < 0. || q.x > 1. || q.y < 0. || q.y > 1.) return 0.;
           return texture2D(tex, q).r;
         }
-        // отражение студии: большой софтбокс сверху, узкая полоса справа и цветные контровые
-        vec3 studio(vec3 r) {
-          float sweep = sin(time * .5) * .25;
-          vec3 c = vec3(.012);
-          c += vec3(1.) * smoothstep(.2, .75, -r.y + r.x * .45 + sweep) * .42;
-          c += vec3(1.) * exp(-pow((r.x - .62 - sweep) * 11., 2.)) * .7;
-          c += purple * exp(-pow((r.x + .75) * 3., 2.)) * .85;
-          c += lime * exp(-pow((r.y - .72) * 4., 2.)) * .55;
-          return c;
+        float glow(vec2 p, float rad) {
+          float v = 0.;
+          for (int i = 0; i < 24; i++) {
+            float f = float(i), a = f * 2.39996, r = sqrt((f + .5) / 24.) * rad;
+            v += letter(p + vec2(cos(a), sin(a)) * r);
+          }
+          return v / 24.;
         }
         vec4 solid(vec2 st) {
           float age = time - burst;
-          float g = smoothstep(0., 1., clamp(power + exp(-age * 1.3) + kick * .6, 0., 1.));
+          float g = smoothstep(0., 1., clamp(power + exp(-age * 1.1) + kick * .5, 0., 1.));
           vec2 flatIcon = icon(st);
           vec4 rest_ = vec4(vec3(flatIcon.x) * flatIcon.y, flatIcon.y);
           if (g < .002) return rest_;
-          vec2 s = (st - .5) * 2.;
-          float ay = ((mouse.x - .5) * 1.15 + sin(time * .7) * .12) * g;
-          float ax = (-(mouse.y - .5) * .9 + cos(time * .55) * .09) * g - exp(-age * 3.) * sin(age * 14.) * .22;
+          vec2 m = clamp(mouse - .5, -.7, .7);
+          float size = 1. + .62 * g - .06 * exp(-age * 5.) * g;
+          vec2 s = (st - .5) * 2. / size;
+          float ay = (m.x * .55 + sin(time * .6) * .05) * g;
+          float ax = (-m.y * .5 + cos(time * .47) * .04) * g;
           mat3 rot = mat3(cos(ay), 0., -sin(ay), 0., 1., 0., sin(ay), 0., cos(ay)) * mat3(1., 0., 0., 0., cos(ax), sin(ax), 0., -sin(ax), cos(ax));
-          // умножение вектора слева — это поворот обратно, в координаты бруска
-          vec3 ro = vec3(0., 0., 6.), rd = normalize(vec3(s, 0.) - ro);
+          vec3 ro = vec3(0., 0., 4.5), rd = normalize(vec3(s, 0.) - ro);
           ro = ro * rot; rd = rd * rot;
-          float h = .004 + .27 * g, e = .002 + .11 * g;
-          float t = 4., near_ = 10., d = 0.;
-          for (int i = 0; i < 48; i++) {
-            d = slab(ro + rd * t, h, e); near_ = min(near_, d);
-            if (d < .0015 || t > 9.) break;
-            t += d;
-          }
-          float alpha = 1. - smoothstep(.0015, .012, near_);
-          vec3 p = ro + rd * t, col = vec3(0.);
-          if (alpha > 0.) {
-            vec2 k = vec2(.003, 0.);
-            vec3 n = normalize(vec3(slab(p + k.xyy, h, e) - slab(p - k.xyy, h, e), slab(p + k.yxy, h, e) - slab(p - k.yxy, h, e), slab(p + k.yyx, h, e) - slab(p - k.yyx, h, e)));
-            vec3 nw = rot * n, view = rot * rd;
-            // слегка выгнутая грань, чтобы блик плавно скользил по плоскости
-            nw = normalize(nw + (rot * vec3(p.xy * .22, 0.)) * g);
-            float fres = .22 + .78 * pow(1. - max(dot(nw, -view), 0.), 3.);
-            col = studio(reflect(view, nw)) * (.35 + fres);
-          }
-          // буквы приподняты над гранью: идём по слоям сверху вниз
-          float lift = .15 * g, found = 0., level = 0.;
-          if (rd.z < -.01) for (int i = 0; i < 14; i++) {
-            float l = 1. - float(i) / 13.;
-            vec3 q = ro + rd * ((h + lift * l - ro.z) / rd.z);
-            float w = smoothstep(.35, .65, letter(q.xy));
-            if (w > .01) { found = w; level = l; p = q; break; }
-          }
-          if (found > 0.) {
-            vec2 k = vec2(.035, 0.);
-            vec2 slope = vec2(letter(p.xy + k.xy) - letter(p.xy - k.xy), letter(p.xy + k.yx) - letter(p.xy - k.yx));
-            vec3 nw = rot * normalize(vec3(-slope * .7 * g + p.xy * .1 * g, 1.));
-            vec3 r = reflect(rot * rd, nw);
-            vec3 face = vec3(.86 + .14 * (-p.y)) + studio(r) * .35 * g;
-            vec3 side = mix(vec3(.16), purple * .75, smoothstep(-.6, .8, -p.x)) * (.5 + level * .7);
-            vec3 ink_ = mix(side, face, smoothstep(.86, 1., level));
-            col = mix(col, ink_, found); alpha = max(alpha, found);
-          }
-          vec4 body = vec4(clamp(col, 0., 1.) * alpha, alpha);
-          // мягкая тень под объектом на светлой теме и свечение на тёмной
-          float halo = exp(-pow(length((s - vec2(0., .35 * g)) * vec2(.85, 1.25)), 2.) * 1.1) * g;
-          vec4 under = dark > .5 ? vec4(purple * halo * .22, halo * .22) : vec4(0., 0., 0., halo * .2);
+          // точки пересечения луча с карточкой и со слоями над и под ней
+          vec2 p = (ro - rd * ro.z / rd.z).xy;
+          vec2 pt = (ro + rd * (.17 * g - ro.z) / rd.z).xy;
+          vec2 pm = (ro + rd * (.07 * g - ro.z) / rd.z).xy;
+          vec2 pb = (ro + rd * (-.25 * g - ro.z) / rd.z).xy;
+          float R = max(corner * .75, .006);
+          vec2 q = abs(p) - 1. + R;
+          float sd = length(max(q, 0.)) + min(max(q.x, q.y), 0.) - R;
+          float px = .012 / size;
+          float alpha = 1. - smoothstep(-px, px, sd);
+          // глубокий фон с двумя цветными пятнами света, они лежат под поверхностью
+          vec3 col = vec3(.016, .012, .03);
+          col += purple * exp(-dot(pb - vec2(-.75, -.8), pb - vec2(-.75, -.8)) * .75) * .9;
+          col += lime * exp(-dot(pb - vec2(1.05, 1.05), pb - vec2(1.05, 1.05)) * 1.5) * .55;
+          col += purple * exp(-dot(pb - m, pb - m) * 3.) * .22;
+          // точечная сетка, гуще внизу
+          vec2 cell = fract(p * 24.) - .5;
+          float dots = smoothstep(.2, .08, length(cell));
+          col += dots * (.025 + .15 * smoothstep(-.4, 1., p.y)) * (.5 + col * 1.6);
+          // тень и свечение букв, потом сами буквы
+          col *= 1. - glow(pm - vec2(.05, .09), .12) * .55;
+          float halo = glow(pm, .2);
+          vec3 neon = mix(lime, purple, smoothstep(-.7, .8, pt.x + sin(time * .8) * .35 - m.x));
+          col += neon * halo * .85;
+          float w = smoothstep(.3, .7, letter(pt));
+          vec3 ink_ = mix(vec3(1.), neon, .12 + .55 * smoothstep(.0, .75, pt.y - m.y * .4));
+          col = mix(col, ink_, w);
+          // блик на стекле и тонкая светлая кромка
+          vec2 gl_ = p - m * 1.5;
+          col += vec3(1., .96, 1.) * exp(-dot(gl_, gl_) * 1.7) * .11;
+          col += vec3(1.) * exp(-pow((p.x + p.y * .55 - m.x * 2.6) * 3.2, 2.)) * .045;
+          float rim = smoothstep(-.028, -.006, sd);
+          col += mix(vec3(1.), neon, .45) * rim * (.1 + .5 * smoothstep(.1, -1., p.y + p.x * .3));
+          col += (rnd(st * 700.) - .5) * .025;
+          col = mix(vec3(letter(p)), clamp(col, 0., 1.), smoothstep(0., .6, g));
+          vec4 body = vec4(col * alpha, alpha);
+          // мягкий ореол позади карточки, гаснет до края холста
+          vec2 o = (st - .5) * 2.;
+          float aura = exp(-pow(length(max(abs(o) - 1.1, 0.)) * 1.45, 2.) * 1.4) * smoothstep(2.95, 1.9, length(o)) * g;
+          vec3 tint = mix(purple, lime, smoothstep(-1.4, 1.8, o.x + o.y));
+          float aa = aura * (dark > .5 ? .24 : .3);
+          vec4 under = vec4(tint * aa, aa);
           vec4 out_ = body + under * (1. - body.a);
-          return mix(rest_, out_, smoothstep(0., .12, g));
+          return mix(rest_, out_, smoothstep(0., .08, g));
         }
         void main() {
           vec2 st = (uv - .5) * 3. + .5;
