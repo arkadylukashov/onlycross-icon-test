@@ -454,7 +454,7 @@
           vec2 frame_ = icon(st);
           if (frame_.y <= 0.) return vec4(0.);
           float t = mod(time, 100.);
-          const float N = 60., M = 7.;
+          const float N = 60., M = 5.;
           vec2 px = floor(st * N), pxs = (px + .5) / N;
           // редкий сбой: полигоны на долю секунды ошибаются в порядке и цвете
           float slot = floor(t / 2.9), local = t - slot * 2.9, begin = .6 + rnd(vec2(slot, 61.)) * 1.8;
@@ -468,14 +468,14 @@
           if (w < 0.) u.x = 1. - u.x;
           // вершины сетки дёргаются целыми шагами, внутри полигона текстура тянется без перспективы
           vec2 cell = floor(u * M), f = fract(u * M);
-          float amp = 1. + 1.4 * ev;
+          float amp = 1.;
           vec2 d00 = floor(vec2(sin(dot(cell, vec2(2.1, 3.7)) + t * 2.3), cos(dot(cell, vec2(3.3, -1.9)) + t * 1.9)) * amp + .5);
           vec2 c10 = cell + vec2(1., 0.), c01 = cell + vec2(0., 1.), c11 = cell + 1.;
           vec2 d10 = floor(vec2(sin(dot(c10, vec2(2.1, 3.7)) + t * 2.3), cos(dot(c10, vec2(3.3, -1.9)) + t * 1.9)) * amp + .5);
           vec2 d01 = floor(vec2(sin(dot(c01, vec2(2.1, 3.7)) + t * 2.3), cos(dot(c01, vec2(3.3, -1.9)) + t * 1.9)) * amp + .5);
           vec2 d11 = floor(vec2(sin(dot(c11, vec2(2.1, 3.7)) + t * 2.3), cos(dot(c11, vec2(3.3, -1.9)) + t * 1.9)) * amp + .5);
           vec2 sw = f.x + f.y < 1. ? d00 + f.x * (d10 - d00) + f.y * (d01 - d00) : d11 + (1. - f.x) * (d01 - d11) + (1. - f.y) * (d10 - d11);
-          vec2 su = u + sw / 30.;
+          vec2 su = u + sw / (90. - 50. * ev);
           float ink = texture2D(tex, clamp(su, 0., 1.)).r;
           // освещение по Гуро: градиент вдоль карточки, шахматка на плашке
           float shade = .62 + .38 * (lean > 0. ? u.x : 1. - u.x);
@@ -483,7 +483,7 @@
           vec3 plate = vec3(.05, .05, .09) + checker * .035;
           vec3 card = mix(plate, vec3(.92, .93, 1.), ink) * shade;
           // ошибки сортировки: часть полигонов плоско залита
-          float bad = step(.86, rnd(vec2(cell.x * 7. + cell.y, slot))) * ev;
+          float bad = step(.93, rnd(vec2(cell.x * 7. + cell.y, slot))) * ev;
           card = mix(card, vec3(.42, .22, .7) * (.6 + .5 * rnd(cell + slot)), bad * .85);
           // щели между полигонами в момент сбоя
           vec2 gap = min(f, 1. - f);
