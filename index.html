@@ -51,7 +51,7 @@
     @media (prefers-reduced-motion: reduce) { button[data-key="fx"] { transform: none; transition: none; } }
     .controls { transition: opacity .45s ease, visibility 0s; }
     .controls.hidden { opacity: 0; visibility: hidden; transition: opacity .45s ease, visibility 0s .45s; }
-    button[data-key="fx"] { --tab: min(44px, calc((100vw - 44px) / 8)); width: var(--tab); height: var(--tab); }
+    button[data-key="fx"] { --tab: min(44px, calc((100vw - 44px) / 9)); width: var(--tab); height: var(--tab); }
     button[data-key="fx"] canvas { width: calc(var(--tab) - 4px); height: calc(var(--tab) - 4px); }
   </style>
 </head>
@@ -72,6 +72,7 @@
       <button data-key="fx" data-value="6" aria-label="Fashion коллаж в движении"><span>6</span></button>
       <button data-key="fx" data-value="7" aria-label="Цветные помехи"><span>7</span></button>
       <button data-key="fx" data-value="8" aria-label="Цветные помехи с рывками"><span>8</span></button>
+      <button data-key="fx" data-value="9" aria-label="PlayStation 1"><span>9</span></button>
     </div>
     <div class="segmented">
       <button class="play" aria-label="Запустить эффект" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="icon-play" d="M8 5v14l11-7z"/><path class="icon-pause" d="M9 5v14M15 5v14"/></svg></button>
@@ -443,6 +444,68 @@
           if (pick < 2.5) return a * vec3(1., .16, .14) + b * vec3(.12, .34, 1.);
           return vec3(a * .8 + b * .25);
         }
+        // 9: PlayStation 1 — крупные пиксели, дрожащие вершины, плывущая текстура, 15-битный цвет с дизерингом
+        float bayer2(vec2 p) { p = mod(p, 2.); return p.x < 1. ? (p.y < 1. ? 0. : 2.) : (p.y < 1. ? 3. : 1.); }
+        float bayer4(vec2 p) { return (bayer2(p) * 4. + bayer2(floor(p / 2.))) / 16.; }
+        vec3 psx(vec3 c, vec2 px, float levels) { return floor(clamp(c, 0., 1.) * levels + bayer4(px)) / levels; }
+        vec4 ps1(vec2 st) {
+          float age = time - burst;
+          float g = smoothstep(0., 1., clamp(power + exp(-age * 2.2), 0., 1.));
+          vec2 frame_ = icon(st);
+          if (frame_.y <= 0.) return vec4(0.);
+          float t = mod(time, 100.);
+          const float N = 60., M = 7.;
+          vec2 px = floor(st * N), pxs = (px + .5) / N;
+          // редкий сбой: полигоны на долю секунды ошибаются в порядке и цвете
+          float slot = floor(t / 2.9), local = t - slot * 2.9, begin = .6 + rnd(vec2(slot, 61.)) * 1.8;
+          float ev = max(smoothstep(begin, begin + .03, local) * (1. - smoothstep(begin + .16, begin + .22, local)), exp(-age * 6.));
+          // поворот карточки: покачивание, наклон за курсором, по клику полный оборот
+          float yaw = .55 * sin(t * .8) + (mouse.x - .5) * 1.3 * power + 6.2832 * (1. - exp(-age * 2.4)) * step(age, 2.5);
+          float w = cos(yaw), lean = sin(yaw);
+          vec2 q = pxs - .5;
+          q.y -= q.x * lean * .14;
+          vec2 u = vec2(q.x / (.46 * max(abs(w), .08)), q.y / .46) * .5 + .5;
+          if (w < 0.) u.x = 1. - u.x;
+          // вершины сетки дёргаются целыми шагами, внутри полигона текстура тянется без перспективы
+          vec2 cell = floor(u * M), f = fract(u * M);
+          float amp = 1. + 1.4 * ev;
+          vec2 d00 = floor(vec2(sin(dot(cell, vec2(2.1, 3.7)) + t * 2.3), cos(dot(cell, vec2(3.3, -1.9)) + t * 1.9)) * amp + .5);
+          vec2 c10 = cell + vec2(1., 0.), c01 = cell + vec2(0., 1.), c11 = cell + 1.;
+          vec2 d10 = floor(vec2(sin(dot(c10, vec2(2.1, 3.7)) + t * 2.3), cos(dot(c10, vec2(3.3, -1.9)) + t * 1.9)) * amp + .5);
+          vec2 d01 = floor(vec2(sin(dot(c01, vec2(2.1, 3.7)) + t * 2.3), cos(dot(c01, vec2(3.3, -1.9)) + t * 1.9)) * amp + .5);
+          vec2 d11 = floor(vec2(sin(dot(c11, vec2(2.1, 3.7)) + t * 2.3), cos(dot(c11, vec2(3.3, -1.9)) + t * 1.9)) * amp + .5);
+          vec2 sw = f.x + f.y < 1. ? d00 + f.x * (d10 - d00) + f.y * (d01 - d00) : d11 + (1. - f.x) * (d01 - d11) + (1. - f.y) * (d10 - d11);
+          vec2 su = u + sw / 30.;
+          float ink = texture2D(tex, clamp(su, 0., 1.)).r;
+          // освещение по Гуро: градиент вдоль карточки, шахматка на плашке
+          float shade = .62 + .38 * (lean > 0. ? u.x : 1. - u.x);
+          float checker = mod(cell.x + cell.y, 2.);
+          vec3 plate = vec3(.05, .05, .09) + checker * .035;
+          vec3 card = mix(plate, vec3(.92, .93, 1.), ink) * shade;
+          // ошибки сортировки: часть полигонов плоско залита
+          float bad = step(.86, rnd(vec2(cell.x * 7. + cell.y, slot))) * ev;
+          card = mix(card, vec3(.42, .22, .7) * (.6 + .5 * rnd(cell + slot)), bad * .85);
+          // щели между полигонами в момент сбоя
+          vec2 gap = min(f, 1. - f);
+          card = mix(card, vec3(0.), step(min(gap.x, gap.y), .045) * step(.9, rnd(vec2(cell.y * 5. + cell.x, slot + 3.))) * ev);
+          card = mix(card, vec3(.36, .38, .5), step(.955, max(abs(u.x - .5), abs(u.y - .5)) * 2.) * .9);
+          bool inside = w > .1 && u.x > 0. && u.x < 1. && u.y > 0. && u.y < 1.;
+          // туман и редкие звёзды в пустоте
+          vec3 fog = mix(vec3(.01, .01, .035), vec3(.075, .06, .15), pxs.y);
+          fog += step(.988, rnd(px + 3.)) * (.25 + .35 * step(.5, rnd(vec2(px.x, floor(t * 1.5) + px.y))));
+          vec3 col = inside ? card : fog;
+          // тень от карточки на пустоте
+          if (!inside && w > .1) {
+            vec2 us = u - vec2(.07, -.05);
+            col *= 1. - .6 * step(0., min(min(us.x, 1. - us.x), min(us.y, 1. - us.y)));
+          }
+          col = psx(col, px, 7.);
+          col = mix(vec3(frame_.x), col, smoothstep(0., .35, g));
+          vec2 e_ = abs(st - .5) - .5 + corner;
+          float sd = length(max(e_, 0.)) + min(max(e_.x, e_.y), 0.) - corner;
+          col = mix(col, vec3(.227), dark * (1. - g) * smoothstep(-.012, -.005, sd));
+          return vec4(col * frame_.y, frame_.y);
+        }
         float soft1(float x, float seed) {
           float i = floor(x), f = fract(x);
           return mix(rnd(vec2(i, seed)), rnd(vec2(i + 1., seed)), f * f * (3. - 2. * f));
@@ -542,6 +605,7 @@
         void main() {
           vec2 st = (uv - .5) * 3. + .5;
           if (mode < 1.5) { gl_FragColor = soft(st); return; }
+          if (mode > 8.5) { gl_FragColor = ps1(st); return; }
           if (mode > 7.5) { jolt = 1.; gl_FragColor = bars(st); return; }
           if (mode > 6.5) { gl_FragColor = bars(st); return; }
           if (mode > 5.5) { motion = 1.; gl_FragColor = fashion(st); return; }
@@ -672,7 +736,7 @@
         const c = document.createElement('canvas'); c.width = c.height = 128; c.setAttribute('aria-hidden', 'true'); button.append(c)
         return [+button.dataset.value, c.getContext('2d')]
       })
-      const poses = { 1: [.5, .62, .25], 2: [.5, .6, .3], 3: [.62, .55, 9], 4: [.86, .22, 9], 5: [.5, .5, 9], 6: [.4, .6, 9], 7: [.5, .5, 9], 8: [.5, .5, 9] }
+      const poses = { 1: [.5, .62, .25], 2: [.5, .6, .3], 3: [.62, .55, 9], 4: [.86, .22, 9], 5: [.5, .5, 9], 6: [.4, .6, 9], 7: [.5, .5, 9], 8: [.5, .5, 9], 9: [.5, .5, 9] }
       function snap(mode, ctx) {
         // увеличенным кубику и кинескопу нужен кадр пошире
         const side = canvas.width, span = mode === 4 || mode === 5 ? 2.1 : mode >= 7 ? 1.08 : 1.55
