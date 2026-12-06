@@ -479,10 +479,10 @@
         }
         // настоящее фото кроссовка с вырезанным фоном: ширина .9 от квадрата, пропорция 640:312
         vec4 shoeFace(vec2 u) {
-          vec2 iu = vec2((u.x - .05) / .9, (u.y - .5) / .4392 + .5);
+          vec2 iu = vec2((u.x - .03) / .94, (u.y - .5) / .4585 + .5);
           if (iu.x < 0. || iu.x > 1. || iu.y < 0. || iu.y > 1.) return vec4(0.);
           vec4 c = texture2D(shoeTex, iu);
-          return vec4(c.rgb, step(.5, c.a));
+          return vec4(min(c.rgb * 1.2, 1.), step(.5, c.a));
         }
         vec3 shoe(vec2 p, float s, float yaw) {
           float cw = cos(yaw), sw = sin(yaw), xs = max(abs(cw), .08), ext = smoothstep(0., .4, s);
