@@ -472,6 +472,11 @@
           return mod(c, 2.);
         }
         float segDist(vec2 p, vec2 a, vec2 b) { vec2 pa = p - a, ba = b - a; return length(pa - ba * clamp(dot(pa, ba) / dot(ba, ba), 0., 1.)); }
+        float taper(vec2 p, vec2 a, vec2 b, float w0, float w1) {
+          vec2 pa = p - a, ba = b - a;
+          float h = clamp(dot(pa, ba) / dot(ba, ba), 0., 1.);
+          return length(pa - ba * h) - mix(w0, w1, h);
+        }
         vec4 shoeFace(vec2 u) {
           if (soleIn(u) > .5) {
             vec3 c = vec3(.9, .91, .95);
@@ -484,8 +489,9 @@
           c = mix(c, vec3(.74, .75, .84), step(.74, u.x) * step(.44, u.y));
           c = mix(c, vec3(.76, .77, .86), step(u.y, .34) * step(u.x, .42));
           c = mix(c, vec3(.48, .27, 1.), step(u.x, .17) * step(.36, u.y));
-          float sw = min(segDist(u, vec2(.63, .485), vec2(.45, .59)), segDist(u, vec2(.45, .59), vec2(.27, .5)));
-          c = mix(c, vec3(.776, .957, .196), step(sw, .014));
+          // свуш: толстый крюк внизу, длинный хвост вверх к шнуровке
+          float sw = min(taper(u, vec2(.25, .495), vec2(.36, .585), .006, .02), min(taper(u, vec2(.36, .585), vec2(.52, .56), .02, .013), taper(u, vec2(.52, .56), vec2(.72, .455), .013, .002)));
+          c = mix(c, vec3(.776, .957, .196), step(sw, 0.));
           float lace = min(min(segDist(u, vec2(.54, .275), vec2(.585, .24)), segDist(u, vec2(.585, .33), vec2(.63, .295))), min(segDist(u, vec2(.63, .385), vec2(.675, .35)), segDist(u, vec2(.675, .435), vec2(.72, .40))));
           c = mix(c, vec3(.12, .12, .17), step(lace, .006));
           c = mix(c, vec3(.12, .12, .17), step(length(u - vec2(.245, .46)), .028) * (1. - step(length(u - vec2(.245, .46)), .016)));
