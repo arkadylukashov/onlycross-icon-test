@@ -112,7 +112,7 @@
       if (!gl) return
       const vs = 'attribute vec2 p; varying vec2 uv; void main() { uv = vec2(p.x * .5 + .5, .5 - p.y * .5); gl_Position = vec4(p, 0., 1.); }'
       const fs = `precision highp float;
-        varying vec2 uv; uniform sampler2D tex, paper; uniform vec2 mouse, vel; uniform float power, time, burst, kick, corner, dark, mode;
+        varying vec2 uv; uniform sampler2D tex, paper, shoeTex; uniform vec2 mouse, vel; uniform float power, time, burst, kick, corner, dark, mode;
         float rnd(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
         // квадрат иконки в точке p: цвет и покрытие
         vec2 icon(vec2 p) {
@@ -477,27 +477,12 @@
           float h = clamp(dot(pa, ba) / dot(ba, ba), 0., 1.);
           return length(pa - ba * h) - mix(w0, w1, h);
         }
+        // настоящее фото кроссовка с вырезанным фоном: ширина .9 от квадрата, пропорция 640:312
         vec4 shoeFace(vec2 u) {
-          if (soleIn(u) > .5) {
-            vec3 c = vec3(.9, .91, .95);
-            c = mix(c, vec3(.2, .2, .26), step(abs(u.y - .705), .006));
-            c = mix(c, vec3(.64, .65, .72), step(.715, u.y) * .8);
-            return vec4(c, 1.);
-          }
-          if (upperIn(u) < .5) return vec4(0.);
-          vec3 c = vec3(.97, .98, 1.);
-          c = mix(c, vec3(.74, .75, .84), step(.74, u.x) * step(.44, u.y));
-          c = mix(c, vec3(.76, .77, .86), step(u.y, .34) * step(u.x, .42));
-          c = mix(c, vec3(.48, .27, 1.), step(u.x, .17) * step(.36, u.y));
-          // свуш: толстый крюк внизу, длинный хвост вверх к шнуровке
-          float sw = min(taper(u, vec2(.25, .495), vec2(.36, .585), .006, .02), min(taper(u, vec2(.36, .585), vec2(.52, .56), .02, .013), taper(u, vec2(.52, .56), vec2(.72, .455), .013, .002)));
-          c = mix(c, vec3(.776, .957, .196), step(sw, 0.));
-          float lace = min(min(segDist(u, vec2(.54, .275), vec2(.585, .24)), segDist(u, vec2(.585, .33), vec2(.63, .295))), min(segDist(u, vec2(.63, .385), vec2(.675, .35)), segDist(u, vec2(.675, .435), vec2(.72, .40))));
-          c = mix(c, vec3(.12, .12, .17), step(lace, .006));
-          c = mix(c, vec3(.12, .12, .17), step(length(u - vec2(.245, .46)), .028) * (1. - step(length(u - vec2(.245, .46)), .016)));
-          float holes = min(length(u - vec2(.80, .565)), min(length(u - vec2(.83, .575)), length(u - vec2(.78, .6))));
-          c = mix(c, vec3(.12, .12, .17), step(holes, .012));
-          return vec4(c, 1.);
+          vec2 iu = vec2((u.x - .05) / .9, (u.y - .5) / .4392 + .5);
+          if (iu.x < 0. || iu.x > 1. || iu.y < 0. || iu.y > 1.) return vec4(0.);
+          vec4 c = texture2D(shoeTex, iu);
+          return vec4(c.rgb, step(.5, c.a));
         }
         vec3 shoe(vec2 p, float s, float yaw) {
           float cw = cos(yaw), sw = sin(yaw), xs = max(abs(cw), .08), ext = smoothstep(0., .4, s);
@@ -515,10 +500,14 @@
             float letter = smoothstep(.35, .65, texture2D(tex, u).r);
             if (k < .5) {
               vec4 f = sel > .5 ? shoeFace(u) : vec4(vec3(letter), letter);
-              if (f.a > .5) { hit = 1.; outc = f.rgb * (cw > 0. ? 1. : .78) * (.9 + .1 * abs(cw)); }
+              if (f.a > .5) {
+                hit = 1.; outc = f.rgb * (cw > 0. ? 1. : .8) * (.9 + .1 * abs(cw));
+                // блик ползёт по кроссовку
+                outc += sel * .22 * exp(-pow((u.x + u.y * .5 - (fract(time * .18) * 2.4 - .5)) * 6., 2.)) * smoothstep(0., .5, s);
+              }
             } else if (hit < .5) {
-              float cov = sel > .5 ? clamp(upperIn(u) + soleIn(u), 0., 1.) : letter;
-              if (cov > .5) { hit = 1.; outc = mix(vec3(.62, .64, .78), vec3(.1, .1, .17), floor((k + 1.) / 2.) / 4.) * (.7 + .3 * step(0., sw)); }
+              float cov = sel > .5 ? shoeFace(u).a : letter;
+              if (cov > .5) { hit = 1.; outc = mix(vec3(.22, .36, .62), vec3(.03, .05, .12), floor((k + 1.) / 2.) / 4.) * (.7 + .3 * step(0., sw)); }
             }
           }
           return outc;
@@ -780,7 +769,7 @@
       gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer())
       gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW)
       gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0)
-      const u = Object.fromEntries(['mouse', 'vel', 'power', 'time', 'burst', 'kick', 'corner', 'dark', 'mode', 'paper'].map((n) => [n, gl.getUniformLocation(prog, n)]))
+      const u = Object.fromEntries(['mouse', 'vel', 'power', 'time', 'burst', 'kick', 'corner', 'dark', 'mode', 'paper', 'shoeTex'].map((n) => [n, gl.getUniformLocation(prog, n)]))
       let target = [.5, .5], pos = [.5, .5], vel = [0, 0], power = 0, hover = false, burst = -10, frame = 0, kick = 0
       const now = () => performance.now() / 1000
       // play: эффект идёт сам без остановки; спиннер: идёт мягкими импульсами, как при загрузке
@@ -980,6 +969,15 @@
         for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.REPEAT], [gl.TEXTURE_WRAP_T, gl.REPEAT]]) gl.texParameteri(gl.TEXTURE_2D, k, v)
         gl.uniform1i(u.paper, 1); gl.activeTexture(gl.TEXTURE0)
       }
+      // фото кроссовка для десятого варианта: третья текстура, с альфой
+      const shoeImg = new Image()
+      shoeImg.onload = () => {
+        gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, gl.createTexture())
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, shoeImg)
+        for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v)
+        gl.uniform1i(u.shoeTex, 2); gl.activeTexture(gl.TEXTURE0)
+      }
+      shoeImg.src = 'shoe.png'
       img.decode().then(init)
     })()
   </script>
