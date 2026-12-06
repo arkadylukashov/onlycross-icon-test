@@ -448,58 +448,72 @@
         float bayer2(vec2 p) { p = mod(p, 2.); return p.x < 1. ? (p.y < 1. ? 0. : 2.) : (p.y < 1. ? 3. : 1.); }
         float bayer4(vec2 p) { return (bayer2(p) * 4. + bayer2(floor(p / 2.))) / 16.; }
         vec3 psx(vec3 c, vec2 px, float levels) { return floor(clamp(c, 0., 1.) * levels + bayer4(px)) / levels; }
+        // пол с аффинной текстурой: перспектива считается только в узлах крупной сетки, между ними линейно, поэтому линии плывут
+        vec2 psxFloor(vec2 s, float hor, float t) {
+          float dy = max(s.y - hor, .018);
+          return vec2((s.x - .5) / dy * .3, .3 / dy + t * .9);
+        }
+        float tri(float x) { return abs(fract(x) - .5) * 2.; }
         vec4 ps1(vec2 st) {
           float age = time - burst;
           float g = smoothstep(0., 1., clamp(power + exp(-age * 2.2), 0., 1.));
           vec2 frame_ = icon(st);
           if (frame_.y <= 0.) return vec4(0.);
           float t = mod(time, 100.);
-          const float N = 60., M = 5.;
+          const float N = 64.;
           vec2 px = floor(st * N), pxs = (px + .5) / N;
-          // редкий сбой: полигоны на долю секунды ошибаются в порядке и цвете
-          float slot = floor(t / 2.9), local = t - slot * 2.9, begin = .6 + rnd(vec2(slot, 61.)) * 1.8;
-          float ev = max(smoothstep(begin, begin + .03, local) * (1. - smoothstep(begin + .16, begin + .22, local)), exp(-age * 6.));
-          // поворот карточки: покачивание, наклон за курсором, по клику полный оборот
-          float yaw = .55 * sin(t * .8) + (mouse.x - .5) * 1.3 * power + 6.2832 * (1. - exp(-age * 2.4)) * step(age, 2.5);
-          float w = cos(yaw), lean = sin(yaw);
-          vec2 q = pxs - .5;
-          q.y -= q.x * lean * .14;
-          vec2 u = vec2(q.x / (.46 * max(abs(w), .08)), q.y / .46) * .5 + .5;
-          if (w < 0.) u.x = 1. - u.x;
-          // вершины сетки дёргаются целыми шагами, внутри полигона текстура тянется без перспективы
-          vec2 cell = floor(u * M), f = fract(u * M);
-          float amp = 1.;
-          vec2 d00 = floor(vec2(sin(dot(cell, vec2(2.1, 3.7)) + t * 2.3), cos(dot(cell, vec2(3.3, -1.9)) + t * 1.9)) * amp + .5);
-          vec2 c10 = cell + vec2(1., 0.), c01 = cell + vec2(0., 1.), c11 = cell + 1.;
-          vec2 d10 = floor(vec2(sin(dot(c10, vec2(2.1, 3.7)) + t * 2.3), cos(dot(c10, vec2(3.3, -1.9)) + t * 1.9)) * amp + .5);
-          vec2 d01 = floor(vec2(sin(dot(c01, vec2(2.1, 3.7)) + t * 2.3), cos(dot(c01, vec2(3.3, -1.9)) + t * 1.9)) * amp + .5);
-          vec2 d11 = floor(vec2(sin(dot(c11, vec2(2.1, 3.7)) + t * 2.3), cos(dot(c11, vec2(3.3, -1.9)) + t * 1.9)) * amp + .5);
-          vec2 sw = f.x + f.y < 1. ? d00 + f.x * (d10 - d00) + f.y * (d01 - d00) : d11 + (1. - f.x) * (d01 - d11) + (1. - f.y) * (d10 - d11);
-          vec2 su = u + sw / (90. - 50. * ev);
-          float ink = texture2D(tex, clamp(su, 0., 1.)).r;
-          // освещение по Гуро: градиент вдоль карточки, шахматка на плашке
-          float shade = .62 + .38 * (lean > 0. ? u.x : 1. - u.x);
-          float checker = mod(cell.x + cell.y, 2.);
-          vec3 plate = vec3(.05, .05, .09) + checker * .035;
-          vec3 card = mix(plate, vec3(.92, .93, 1.), ink) * shade;
-          // ошибки сортировки: часть полигонов плоско залита
-          float bad = step(.93, rnd(vec2(cell.x * 7. + cell.y, slot))) * ev;
-          card = mix(card, vec3(.42, .22, .7) * (.6 + .5 * rnd(cell + slot)), bad * .85);
-          // щели между полигонами в момент сбоя
-          vec2 gap = min(f, 1. - f);
-          card = mix(card, vec3(0.), step(min(gap.x, gap.y), .045) * step(.9, rnd(vec2(cell.y * 5. + cell.x, slot + 3.))) * ev);
-          card = mix(card, vec3(.36, .38, .5), step(.955, max(abs(u.x - .5), abs(u.y - .5)) * 2.) * .9);
-          bool inside = w > .1 && u.x > 0. && u.x < 1. && u.y > 0. && u.y < 1.;
-          // туман и редкие звёзды в пустоте
-          vec3 fog = mix(vec3(.01, .01, .035), vec3(.075, .06, .15), pxs.y);
-          fog += step(.988, rnd(px + 3.)) * (.25 + .35 * step(.5, rnd(vec2(px.x, floor(t * 1.5) + px.y))));
-          vec3 col = inside ? card : fog;
-          // тень от карточки на пустоте
-          if (!inside && w > .1) {
-            vec2 us = u - vec2(.07, -.05);
-            col *= 1. - .6 * step(0., min(min(us.x, 1. - us.x), min(us.y, 1. - us.y)));
+          float hor = .6;
+          // небо: ступенчатый закат с дизерингом и редкие звёзды
+          float sk = clamp(pxs.y / hor, 0., 1.);
+          vec3 col = mix(vec3(.02, .02, .07), vec3(.16, .09, .36), smoothstep(0., .6, sk));
+          col = mix(col, vec3(.62, .24, .5), smoothstep(.55, 1., sk) * .75);
+          col += step(.984, rnd(px + 7.)) * (1. - sk) * (.3 + .4 * step(.5, rnd(vec2(px.x, floor(t * 1.3) + px.y))));
+          // низкополигональные горы: плоские грани, левая светлее
+          float ridge = .06 + .07 * tri(pxs.x * 3.1 + .2) + .035 * tri(pxs.x * 7.3 + .6);
+          if (pxs.y > hor - ridge && pxs.y <= hor) col = fract(pxs.x * 3.1 + .2) < .5 ? vec3(.2, .1, .33) : vec3(.1, .05, .2);
+          // пол: шахматка, туман у горизонта
+          if (pxs.y > hor) {
+            const float C = 8.;
+            vec2 c0 = floor(px / C) * C, w = fract(px / C);
+            vec2 f00 = psxFloor((c0) / N, hor, t), f10 = psxFloor((c0 + vec2(C, 0.)) / N, hor, t);
+            vec2 f01 = psxFloor((c0 + vec2(0., C)) / N, hor, t), f11 = psxFloor((c0 + C) / N, hor, t);
+            vec2 fl = mix(mix(f00, f10, w.x), mix(f01, f11, w.x), w.y);
+            float chk = mod(floor(fl.x * 3.) + floor(fl.y * 1.5), 2.);
+            float line = step(.9, max(fract(fl.x * 3.), fract(fl.y * 1.5)));
+            vec3 fc = mix(vec3(.05, .03, .12), vec3(.11, .07, .24), chk);
+            fc = mix(fc, vec3(.78, .96, .2) * .55, line * .55);
+            col = mix(vec3(.5, .2, .46), fc, smoothstep(0., .2, pxs.y - hor));
           }
-          col = psx(col, px, 7.);
+          // тень под логотипом
+          float yaw = .6 * sin(t * .7) + (mouse.x - .5) * 1.2 * power + 6.2832 * (1. - exp(-age * 2.4)) * step(age, 2.5);
+          float cw = cos(yaw), sw_ = sin(yaw);
+          float bob = .012 * sin(t * 1.6) - .03 * (mouse.y - .5) * power;
+          vec2 ctr = vec2(.5, .38 + bob);
+          if (pxs.y > hor) {
+            vec2 e = (pxs - vec2(.5 + sw_ * .015, .84)) / vec2(.06 + .17 * abs(cw), .045);
+            if (dot(e, e) < 1.) col *= .45;
+          }
+          // логотип: несколько слоёв друг за другом, поворот без перспективы, свет плоскими гранями
+          float sc = .66;
+          vec3 body = vec3(0.);
+          float hit = 0.;
+          for (int i = 0; i < 6; i++) {
+            float k = float(i);
+            vec2 o = vec2(-sw_ * k * .0125, k * .006);
+            vec2 l = pxs - ctr - o;
+            l.y -= l.x * sw_ * .12;
+            float xs = max(abs(cw), .1);
+            vec2 uvl = vec2(l.x / (sc * xs), l.y / sc) + .5;
+            if (cw < 0.) uvl.x = 1. - uvl.x;
+            float ink = (uvl.x > 0. && uvl.x < 1. && uvl.y > 0. && uvl.y < 1.) ? step(.5, texture2D(tex, uvl).r) : 0.;
+            if (ink > .5 && hit < .5) {
+              hit = 1.;
+              vec3 face = cw > 0. ? vec3(.96, .97, 1.) : vec3(.62, .6, .78);
+              body = k < .5 ? face * (.88 + .12 * abs(cw)) : mix(vec3(.55, .42, .85), vec3(.16, .08, .32), k / 5.) * (.7 + .3 * step(0., sw_));
+            }
+          }
+          if (hit > .5) col = body;
+          col = psx(col, px, 6.);
           col = mix(vec3(frame_.x), col, smoothstep(0., .35, g));
           vec2 e_ = abs(st - .5) - .5 + corner;
           float sd = length(max(e_, 0.)) + min(max(e_.x, e_.y), 0.) - corner;
