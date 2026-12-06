@@ -51,7 +51,7 @@
     @media (prefers-reduced-motion: reduce) { button[data-key="fx"] { transform: none; transition: none; } }
     .controls { transition: opacity .45s ease, visibility 0s; }
     .controls.hidden { opacity: 0; visibility: hidden; transition: opacity .45s ease, visibility 0s .45s; }
-    button[data-key="fx"] { --tab: min(44px, calc((100vw - 44px) / 9)); width: var(--tab); height: var(--tab); }
+    button[data-key="fx"] { --tab: min(44px, calc((100vw - 44px) / 10)); width: var(--tab); height: var(--tab); }
     button[data-key="fx"] canvas { width: calc(var(--tab) - 4px); height: calc(var(--tab) - 4px); }
   </style>
 </head>
@@ -73,6 +73,7 @@
       <button data-key="fx" data-value="7" aria-label="Цветные помехи"><span>7</span></button>
       <button data-key="fx" data-value="8" aria-label="Цветные помехи с рывками"><span>8</span></button>
       <button data-key="fx" data-value="9" aria-label="PlayStation 1"><span>9</span></button>
+      <button data-key="fx" data-value="10" aria-label="Кроссовок"><span>10</span></button>
     </div>
     <div class="segmented">
       <button class="play" aria-label="Запустить эффект" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="icon-play" d="M8 5v14l11-7z"/><path class="icon-pause" d="M9 5v14M15 5v14"/></svg></button>
@@ -455,6 +456,93 @@
         }
         float tri(float x) { return abs(fract(x) - .5) * 2.; }
         vec2 psxVtx(vec2 c, float t) { return floor(vec2(sin(dot(c, vec2(2.1, 3.7)) + t * 2.3), cos(dot(c, vec2(3.3, -1.9)) + t * 1.9)) * .95 + .5); }
+        // 10: буквы превращаются в высокий кроссовок (по мотивам Air Jordan 1), он делает оборот, лёгкий глич
+        float crossEdge(vec2 p, vec2 a, vec2 b) { return ((a.y > p.y) != (b.y > p.y)) && (p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x) ? 1. : 0.; }
+        float upperIn(vec2 p) {
+          float c = crossEdge(p, vec2(.22, .30), vec2(.27, .22)) + crossEdge(p, vec2(.27, .22), vec2(.38, .245)) + crossEdge(p, vec2(.38, .245), vec2(.47, .19))
+            + crossEdge(p, vec2(.47, .19), vec2(.53, .235)) + crossEdge(p, vec2(.53, .235), vec2(.60, .355)) + crossEdge(p, vec2(.60, .355), vec2(.72, .44))
+            + crossEdge(p, vec2(.72, .44), vec2(.82, .495)) + crossEdge(p, vec2(.82, .495), vec2(.875, .575)) + crossEdge(p, vec2(.875, .575), vec2(.87, .645))
+            + crossEdge(p, vec2(.87, .645), vec2(.12, .645)) + crossEdge(p, vec2(.12, .645), vec2(.115, .52)) + crossEdge(p, vec2(.115, .52), vec2(.15, .40))
+            + crossEdge(p, vec2(.15, .40), vec2(.22, .30));
+          return mod(c, 2.);
+        }
+        float soleIn(vec2 p) {
+          float c = crossEdge(p, vec2(.10, .66), vec2(.88, .66)) + crossEdge(p, vec2(.88, .66), vec2(.885, .705)) + crossEdge(p, vec2(.885, .705), vec2(.86, .75))
+            + crossEdge(p, vec2(.86, .75), vec2(.14, .75)) + crossEdge(p, vec2(.14, .75), vec2(.095, .705)) + crossEdge(p, vec2(.095, .705), vec2(.10, .66));
+          return mod(c, 2.);
+        }
+        float segDist(vec2 p, vec2 a, vec2 b) { vec2 pa = p - a, ba = b - a; return length(pa - ba * clamp(dot(pa, ba) / dot(ba, ba), 0., 1.)); }
+        vec4 shoeFace(vec2 u) {
+          if (soleIn(u) > .5) {
+            vec3 c = vec3(.9, .91, .95);
+            c = mix(c, vec3(.2, .2, .26), step(abs(u.y - .705), .006));
+            c = mix(c, vec3(.64, .65, .72), step(.715, u.y) * .8);
+            return vec4(c, 1.);
+          }
+          if (upperIn(u) < .5) return vec4(0.);
+          vec3 c = vec3(.97, .98, 1.);
+          c = mix(c, vec3(.74, .75, .84), step(.74, u.x) * step(.44, u.y));
+          c = mix(c, vec3(.76, .77, .86), step(u.y, .34) * step(u.x, .42));
+          c = mix(c, vec3(.48, .27, 1.), step(u.x, .17) * step(.36, u.y));
+          float sw = min(segDist(u, vec2(.63, .485), vec2(.45, .59)), segDist(u, vec2(.45, .59), vec2(.27, .5)));
+          c = mix(c, vec3(.776, .957, .196), step(sw, .014));
+          float lace = min(min(segDist(u, vec2(.54, .275), vec2(.585, .24)), segDist(u, vec2(.585, .33), vec2(.63, .295))), min(segDist(u, vec2(.63, .385), vec2(.675, .35)), segDist(u, vec2(.675, .435), vec2(.72, .40))));
+          c = mix(c, vec3(.12, .12, .17), step(lace, .006));
+          c = mix(c, vec3(.12, .12, .17), step(length(u - vec2(.245, .46)), .028) * (1. - step(length(u - vec2(.245, .46)), .016)));
+          float holes = min(length(u - vec2(.80, .565)), min(length(u - vec2(.83, .575)), length(u - vec2(.78, .6))));
+          c = mix(c, vec3(.12, .12, .17), step(holes, .012));
+          return vec4(c, 1.);
+        }
+        vec3 shoe(vec2 p, float s, float yaw) {
+          float cw = cos(yaw), sw = sin(yaw), xs = max(abs(cw), .08), ext = smoothstep(0., .4, s);
+          vec3 outc = vec3(0.);
+          float hit = 0.;
+          for (int i = 0; i < 7; i++) {
+            float k = float(i);
+            vec2 l = p - .5 - vec2(-sw * k * .016, k * .0045) * ext;
+            l.y -= l.x * sw * .1;
+            vec2 u = vec2(l.x / xs, l.y) + .5;
+            if (cw < 0.) u.x = 1. - u.x;
+            if (u.x < 0. || u.x > 1. || u.y < 0. || u.y > 1.) continue;
+            vec2 cell = floor(u * 26.);
+            float sel = step(rnd(cell + 3.) * .7 + .3 * u.x, s);
+            float letter = smoothstep(.35, .65, texture2D(tex, u).r);
+            if (k < .5) {
+              vec4 f = sel > .5 ? shoeFace(u) : vec4(vec3(letter), letter);
+              if (f.a > .5) { hit = 1.; outc = f.rgb * (cw > 0. ? 1. : .78) * (.9 + .1 * abs(cw)); }
+            } else if (hit < .5) {
+              float cov = sel > .5 ? clamp(upperIn(u) + soleIn(u), 0., 1.) : letter;
+              if (cov > .5) { hit = 1.; outc = mix(vec3(.62, .64, .78), vec3(.1, .1, .17), floor((k + 1.) / 2.) / 4.) * (.7 + .3 * step(0., sw)); }
+            }
+          }
+          return outc;
+        }
+        vec4 shoeFx(vec2 st) {
+          float age = time - burst;
+          float g = smoothstep(0., 1., clamp(power + exp(-age * 2.2), 0., 1.));
+          vec2 frame_ = icon(st);
+          if (frame_.y <= 0.) return vec4(0.);
+          float t = mod(time, 100.), ph = mod(t, 10.);
+          float s = smoothstep(2., 3., ph) * (1. - smoothstep(7.4, 8.4, ph)) * smoothstep(.45, .95, g);
+          float yaw = 6.2832 * smoothstep(2.6, 7.2, ph) * step(.001, s) + (.14 * sin(t * 1.3) + (mouse.x - .5) * .9 * power) * s;
+          // лёгкий глич: на превращении и раз в пару секунд коротко рвутся строки и расходится цвет
+          float mor = 4. * s * (1. - s);
+          float slot = floor(t / 2.3), local = t - slot * 2.3, start = .3 + rnd(vec2(slot, 71.)) * 1.2;
+          float ev = smoothstep(start, start + .04, local) * (1. - smoothstep(start + .14, start + .24, local)) * s;
+          float lev = max(max(ev, mor), exp(-age * 7.) * smoothstep(.45, .95, g));
+          float band = floor(st.y * 20.), fr = floor(t * 14.);
+          float rows = step(.62, rnd(vec2(band, fr + slot * 3.))) * (rnd(vec2(fr, band)) - .5) * .16 * lev;
+          vec2 p = vec2(st.x + rows, st.y);
+          float split = .012 * lev;
+          vec3 col = split > .002 ? vec3(shoe(p + vec2(split, 0.), s, yaw).r, shoe(p, s, yaw).g, shoe(p - vec2(split, 0.), s, yaw).b) : shoe(p, s, yaw);
+          float grain_ = rnd(floor(st * 160.) + floor(t * 24.));
+          col *= (1. - .08 * (.5 + .5 * sin(st.y * 520.))) * (.96 + .08 * grain_ * s);
+          col = mix(vec3(frame_.x), col, smoothstep(0., .08, g));
+          vec2 e_ = abs(st - .5) - .5 + corner;
+          float sd = length(max(e_, 0.)) + min(max(e_.x, e_.y), 0.) - corner;
+          col = mix(col, vec3(.227), dark * (1. - g) * smoothstep(-.012, -.005, sd));
+          return vec4(col * frame_.y, frame_.y);
+        }
         vec4 ps1(vec2 st) {
           float age = time - burst;
           float g = smoothstep(0., 1., clamp(power + exp(-age * 2.2), 0., 1.));
@@ -617,6 +705,7 @@
         void main() {
           vec2 st = (uv - .5) * 3. + .5;
           if (mode < 1.5) { gl_FragColor = soft(st); return; }
+          if (mode > 9.5) { gl_FragColor = shoeFx(st); return; }
           if (mode > 8.5) { gl_FragColor = ps1(st); return; }
           if (mode > 7.5) { jolt = 1.; gl_FragColor = bars(st); return; }
           if (mode > 6.5) { gl_FragColor = bars(st); return; }
@@ -748,7 +837,7 @@
         const c = document.createElement('canvas'); c.width = c.height = 128; c.setAttribute('aria-hidden', 'true'); button.append(c)
         return [+button.dataset.value, c.getContext('2d')]
       })
-      const poses = { 1: [.5, .62, .25], 2: [.5, .6, .3], 3: [.62, .55, 9], 4: [.86, .22, 9], 5: [.5, .5, 9], 6: [.4, .6, 9], 7: [.5, .5, 9], 8: [.5, .5, 9], 9: [.5, .5, 9] }
+      const poses = { 1: [.5, .62, .25], 2: [.5, .6, .3], 3: [.62, .55, 9], 4: [.86, .22, 9], 5: [.5, .5, 9], 6: [.4, .6, 9], 7: [.5, .5, 9], 8: [.5, .5, 9], 9: [.5, .5, 9], 10: [.5, .5, 9] }
       function snap(mode, ctx) {
         // увеличенным кубику и кинескопу нужен кадр пошире
         const side = canvas.width, span = mode === 4 || mode === 5 ? 2.1 : mode >= 7 ? 1.08 : 1.55
