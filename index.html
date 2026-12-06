@@ -454,71 +454,64 @@
           return vec2((s.x - .5) / dy * .3, .3 / dy + t * .9);
         }
         float tri(float x) { return abs(fract(x) - .5) * 2.; }
+        vec2 psxVtx(vec2 c, float t) { return floor(vec2(sin(dot(c, vec2(2.1, 3.7)) + t * 2.3), cos(dot(c, vec2(3.3, -1.9)) + t * 1.9)) * .95 + .5); }
         vec4 ps1(vec2 st) {
           float age = time - burst;
           float g = smoothstep(0., 1., clamp(power + exp(-age * 2.2), 0., 1.));
           vec2 frame_ = icon(st);
           if (frame_.y <= 0.) return vec4(0.);
           float t = mod(time, 100.);
-          // g = 0: обычный логотип; дальше разрешение падает, из чёрного проступает сцена, буквы отходят от плоскости
-          float m = g, e = smoothstep(.3, .85, m);
-          float N = mix(256., 64., smoothstep(0., .5, m));
+          // g = 0: обычный логотип; дальше падает разрешение, буквы собираются из полигонов и выдавливаются в толщину
+          float m = g, e = smoothstep(.25, .85, m);
+          float N = mix(256., 72., smoothstep(0., .5, m));
           vec2 px = floor(st * N), pxs = (px + .5) / N;
-          float hor = .6;
-          // небо: ступенчатый закат с дизерингом и редкие звёзды
-          float sk = clamp(pxs.y / hor, 0., 1.);
-          vec3 col = mix(vec3(.02, .02, .07), vec3(.16, .09, .36), smoothstep(0., .6, sk));
-          col = mix(col, vec3(.62, .24, .5), smoothstep(.55, 1., sk) * .75);
-          col += step(.984, rnd(px + 7.)) * (1. - sk) * (.3 + .4 * step(.5, rnd(vec2(px.x, floor(t * 1.3) + px.y))));
-          // низкополигональные горы: плоские грани, левая светлее
-          float ridge = .06 + .07 * tri(pxs.x * 3.1 + .2) + .035 * tri(pxs.x * 7.3 + .6);
-          if (pxs.y > hor - ridge && pxs.y <= hor) col = fract(pxs.x * 3.1 + .2) < .5 ? vec3(.2, .1, .33) : vec3(.1, .05, .2);
-          // пол: шахматка, туман у горизонта
-          if (pxs.y > hor) {
-            vec2 c0 = floor(pxs * 8.) / 8., w = fract(pxs * 8.);
-            vec2 f00 = psxFloor(c0, hor, t), f10 = psxFloor(c0 + vec2(.125, 0.), hor, t);
-            vec2 f01 = psxFloor(c0 + vec2(0., .125), hor, t), f11 = psxFloor(c0 + .125, hor, t);
-            vec2 fl = mix(mix(f00, f10, w.x), mix(f01, f11, w.x), w.y);
-            float chk = mod(floor(fl.x * 3.) + floor(fl.y * 1.5), 2.);
-            float line = step(.9, max(fract(fl.x * 3.), fract(fl.y * 1.5)));
-            vec3 fc = mix(vec3(.05, .03, .12), vec3(.11, .07, .24), chk);
-            fc = mix(fc, vec3(.78, .96, .2) * .55, line * .55);
-            col = mix(vec3(.5, .2, .46), fc, smoothstep(0., .2, pxs.y - hor));
-          }
-          // тень под логотипом
-          float yaw = .6 * sin(t * .7) + (mouse.x - .5) * 1.2 * power + 6.2832 * (1. - exp(-age * 2.4)) * step(age, 2.5);
-          yaw *= e;
+          // пустота с лучом света сверху, проступает дизерингом от центра к краям
+          float spot = exp(-dot((pxs - vec2(.5, .3)) * vec2(1.3, 1.), (pxs - vec2(.5, .3)) * vec2(1.3, 1.)) * 5.);
+          vec3 col = vec3(.015, .016, .03) + vec3(.46, .5, .7) * .2 * spot;
+          float thr = bayer4(px) * .55 + length(pxs - .5) * .9;
+          col = mix(vec3(0.), col, step(thr, smoothstep(.2, .75, m) * 1.15));
+          float yaw = (.7 * sin(t * .75) + (mouse.x - .5) * 1.1 * power + 6.2832 * (1. - exp(-age * 2.4)) * step(age, 2.5)) * e;
           float cw = cos(yaw), sw_ = sin(yaw);
-          float bob = .012 * sin(t * 1.6) - .03 * (mouse.y - .5) * power;
-          vec2 ctr = mix(vec2(.5), vec2(.5, .38 + bob), e);
-          // сцена проступает из чёрного рассыпчатым дизерингом от горизонта к краям
-          float thr = bayer4(px) * .55 + abs(pxs.y - hor) * .9;
-          col = mix(vec3(0.), col, step(thr, smoothstep(.22, .8, m) * 1.15));
-          if (pxs.y > hor) {
-            vec2 e = (pxs - vec2(.5 + sw_ * .015, .84)) / vec2(.06 + .17 * abs(cw), .045);
-            if (dot(e, e) < 1.) col *= .45;
-          }
-          // логотип: несколько слоёв друг за другом, поворот без перспективы, свет плоскими гранями
-          float sc = mix(1., .66, e);
-          vec3 body = vec3(0.);
-          float hit = 0.;
-          for (int i = 0; i < 6; i++) {
+          vec2 ctr = mix(vec2(.5), vec2(.5, .43 + .01 * sin(t * 1.5) - .03 * (mouse.y - .5) * power), e);
+          // тень на полу под логотипом
+          vec2 es = (pxs - vec2(.5 + sw_ * .02, .88)) / vec2(.07 + .2 * abs(cw), .04);
+          col *= 1. - .6 * e * step(dot(es, es), 1.);
+          float sc = mix(1., .72, e);
+          // вершины дёргаются целыми шагами, внутри полигона текстура тянется без перспективы; сильнее всего в момент сборки
+          float amp = (.55 + 1.7 * sin(3.14159 * smoothstep(.1, .95, m))) * .018;
+          float hit = 0., depth = 0., gloss = 0.;
+          vec2 sampleUv = vec2(0.);
+          for (int i = 0; i < 10; i++) {
             float k = float(i);
-            vec2 o = vec2(-sw_ * k * .0125, k * .006) * e;
+            vec2 o = vec2(-sw_ * k * .0105, k * .0048) * e;
             vec2 l = pxs - ctr - o;
-            l.y -= l.x * sw_ * .12;
-            float xs = max(abs(cw), .1);
-            vec2 uvl = vec2(l.x / (sc * xs), l.y / sc) + .5;
+            l.y -= l.x * sw_ * .1;
+            vec2 uvl = vec2(l.x / (sc * max(abs(cw), .1)), l.y / sc) + .5;
             if (cw < 0.) uvl.x = 1. - uvl.x;
-            float ink = (uvl.x > 0. && uvl.x < 1. && uvl.y > 0. && uvl.y < 1.) ? step(.5, texture2D(tex, uvl).r) : 0.;
-            if (ink > .5 && hit < .5) {
-              hit = 1.;
-              vec3 face = cw > 0. ? vec3(.96, .97, 1.) : vec3(.62, .6, .78);
-              body = k < .5 ? face * (.88 + .12 * abs(cw)) : mix(vec3(.55, .42, .85), vec3(.16, .08, .32), k / 5.) * (.7 + .3 * step(0., sw_));
-            }
+            vec2 cp = uvl * vec2(6., 3.), cell = floor(cp), f = fract(cp);
+            vec2 d00 = psxVtx(cell, t), d10 = psxVtx(cell + vec2(1., 0.), t), d01 = psxVtx(cell + vec2(0., 1.), t), d11 = psxVtx(cell + 1., t);
+            vec2 sw = f.x + f.y < 1. ? d00 + f.x * (d10 - d00) + f.y * (d01 - d00) : d11 + (1. - f.x) * (d01 - d11) + (1. - f.y) * (d10 - d11);
+            vec2 su = uvl + sw * amp;
+            float ink = (su.x > 0. && su.x < 1. && su.y > 0. && su.y < 1.) ? step(.5, texture2D(tex, su).r) : 0.;
+            if (ink > .5 && hit < .5) { hit = 1.; depth = k; sampleUv = su; }
           }
-          if (hit > .5) col = body;
-          col = psx(col, px, mix(255., 6., smoothstep(.3, .9, m)));
+          if (hit > .5) {
+            vec3 lit;
+            if (depth < .5) {
+              lit = cw > 0. ? vec3(.97, .98, 1.) : vec3(.6, .62, .74);
+              // блик ползёт по лицевой грани
+              float sweep = fract(t * .22) * 2.2 - .6;
+              gloss = exp(-pow((sampleUv.x + sampleUv.y * .45 - sweep) * 7., 2.)) * .22 * e;
+              lit = min(lit + gloss, vec3(1.));
+              lit *= .9 + .1 * abs(cw);
+            } else {
+              // боковые грани ступенями, плоская заливка
+              float band = floor((depth + 1.) / 2.);
+              lit = mix(vec3(.62, .66, .8), vec3(.1, .1, .17), band / 5.) * (.72 + .28 * step(0., sw_));
+            }
+            col = lit;
+          }
+          col = psx(col, px, mix(255., 7., smoothstep(.3, .9, m)));
           col = mix(vec3(frame_.x), col, smoothstep(0., .06, m));
           vec2 e_ = abs(st - .5) - .5 + corner;
           float sd = length(max(e_, 0.)) + min(max(e_.x, e_.y), 0.) - corner;
