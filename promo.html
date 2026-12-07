@@ -235,8 +235,8 @@
             ctx.globalAlpha = 1
             for (const b of this.blocks) {
               if (age < b.wait) { ctx.drawImage(frame, b.sx, b.sy, 24, 24, b.x, b.y, 47, 47); continue }
-              b.x += b.vx * dt; b.y += b.vy * dt; b.a = Math.max(0, b.a - dt * 1.8)
-              if (b.a) { ctx.globalAlpha = b.a; ctx.drawImage(frame, b.sx, b.sy, 24, 24, b.x, b.y, 47 * b.a, 47 * b.a); ctx.globalAlpha = 1 }
+              const k = age - b.wait, left = 1 - k * 1.8
+              if (left > 0) { ctx.globalAlpha = left; ctx.drawImage(frame, b.sx, b.sy, 24, 24, b.x + b.vx * k, b.y + b.vy * k, 47 * left, 47 * left); ctx.globalAlpha = 1 }
             }
             return
           }
@@ -277,7 +277,7 @@
             ctx.lineWidth = 2
             ;[['#ff2a2a', -3], ['#C6F432', 0], ['#2a6bff', 3]].forEach(([color, d]) => { ctx.strokeStyle = color; ctx.beginPath(); ctx.arc(x + d + rnd(-1, 1), y, 46, 0, 7); ctx.stroke() })
           }
-          const bw = Math.min(W * .6, 240), by = H - 150
+          const bw = Math.min(W * .6, 240), by = H - 196
           for (let i = 0; i < 24; i++) { ctx.fillStyle = i < this.found * 24 ? LIME : '#2a2a30'; ctx.fillRect(cx - bw / 2 + i * bw / 24, by, bw / 24 - 2, 8) }
           text(ctx, `сигнал ${Math.round(this.found * 100)}%`, cx, by + 24, 13, '#fff', 600)
         },
