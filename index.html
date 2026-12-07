@@ -1038,6 +1038,8 @@
           gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, photo)
           for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v)
           gl.uniform1i(u[name], unit); gl.activeTexture(gl.TEXTURE0)
+          // превью десятого могло сняться до загрузки фото
+          if (box.classList.contains('live')) { thumbs(); wake() }
         }
         photo.src = src
       })
