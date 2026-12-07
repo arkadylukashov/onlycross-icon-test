@@ -283,6 +283,7 @@
     stage.addEventListener('pointerup', () => mode.up())
     stage.addEventListener('pointercancel', () => mode.up())
     addEventListener('resize', resize)
+    document.querySelector('.tabs').addEventListener('click', (e) => { const tab = e.target.closest('[data-mode]'); if (tab && tiles) go(tab.dataset.mode) })
 
     Promise.all([load('icon-512.png'), load('shoe.png'), load('shoe2.png')]).then(([icon, a, b]) => {
       logo = icon; shoes = [a, b]
