@@ -53,6 +53,15 @@
     .controls.hidden { opacity: 0; visibility: hidden; transition: opacity .45s ease, visibility 0s .45s; }
     button[data-key="fx"] { --tab: min(44px, calc((100vw - 44px) / 11)); width: var(--tab); height: var(--tab); }
     button[data-key="fx"] canvas { width: calc(var(--tab) - 4px); height: calc(var(--tab) - 4px); }
+    /* телефон: эффекты лентой, листается пальцем, выбранный встаёт по центру */
+    @media (max-width: 640px) {
+      .controls { left: 0; right: 0; bottom: calc(8px + env(safe-area-inset-bottom)); }
+      .middle > .segmented:first-child { box-sizing: border-box; width: 100vw; gap: 8px; padding: 10px calc(50vw - 26px); border-radius: 0; background: none; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x proximity; scrollbar-width: none; -webkit-mask-image: linear-gradient(90deg, transparent, #000 14%, #000 86%, transparent); mask-image: linear-gradient(90deg, transparent, #000 14%, #000 86%, transparent); }
+      .middle > .segmented:first-child::-webkit-scrollbar { display: none; }
+      button[data-key="fx"] { --tab: 52px; flex: none; border-radius: 12px; background: var(--track); scroll-snap-align: center; transform: none; transition: transform .25s ease, box-shadow .3s ease; }
+      button[data-key="fx"][aria-pressed="true"] { transform: scale(1.14); }
+      button[data-key="fx"] canvas { border-radius: 10px; }
+    }
   </style>
 </head>
 <body>
@@ -926,7 +935,8 @@
         snap(peek, shots[peek - 1][1])
       }
       function dock() {
-        if (matchMedia('(prefers-reduced-motion: reduce)').matches) return
+        // на телефоне вместо волны лента со свайпом
+        if (matchMedia('(prefers-reduced-motion: reduce), (max-width: 640px)').matches) return
         const tabs = [...document.querySelectorAll('button[data-key="fx"]')], bar = tabs[0].parentElement
         let timer = 0
         const show = (mode) => {
@@ -1073,6 +1083,15 @@
       })
       addEventListener('pointermove', arm)
       addEventListener('keydown', () => show(true))
+      const bar = document.querySelector('.middle > .segmented')
+      function center(behavior) {
+        const tab = bar.querySelector('[aria-pressed="true"]')
+        if (tab) bar.scrollTo({ left: tab.offsetLeft - (bar.clientWidth - tab.offsetWidth) / 2, behavior })
+      }
+      bar.addEventListener('click', () => center('smooth'))
+      bar.addEventListener('scroll', arm, { passive: true })
+      addEventListener('resize', () => center('auto'))
+      center('auto')
       arm()
     })()
   </script>
