@@ -51,7 +51,7 @@
     @media (prefers-reduced-motion: reduce) { button[data-key="fx"] { transform: none; transition: none; } }
     .controls { transition: opacity .45s ease, visibility 0s; }
     .controls.hidden { opacity: 0; visibility: hidden; transition: opacity .45s ease, visibility 0s .45s; }
-    button[data-key="fx"] { --tab: min(44px, calc((100vw - 44px) / 10)); width: var(--tab); height: var(--tab); }
+    button[data-key="fx"] { --tab: min(44px, calc((100vw - 44px) / 11)); width: var(--tab); height: var(--tab); }
     button[data-key="fx"] canvas { width: calc(var(--tab) - 4px); height: calc(var(--tab) - 4px); }
   </style>
 </head>
@@ -74,6 +74,7 @@
       <button data-key="fx" data-value="8" aria-label="Цветные помехи с рывками"><span>8</span></button>
       <button data-key="fx" data-value="9" aria-label="PlayStation 1"><span>9</span></button>
       <button data-key="fx" data-value="10" aria-label="Кроссовок"><span>10</span></button>
+      <button data-key="fx" data-value="11" aria-label="Разлёт по цветам"><span>11</span></button>
     </div>
     <div class="segmented">
       <button class="play" aria-label="Запустить эффект" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="icon-play" d="M8 5v14l11-7z"/><path class="icon-pause" d="M9 5v14M15 5v14"/></svg></button>
@@ -566,6 +567,37 @@
           col = mix(col, vec3(.227), dark * (1. - g) * smoothstep(-.012, -.005, sd));
           return vec4(col * frame_.y, frame_.y);
         }
+        // 11: логотип разложен на красный, зелёный и синий слои, они разлетаются и сходятся; где совпали — белый
+        vec4 rgbFx(vec2 st) {
+          float age = time - burst;
+          float g = smoothstep(0., 1., clamp(power + exp(-age * 2.2), 0., 1.));
+          vec2 frame_ = icon(st);
+          if (frame_.y <= 0.) return vec4(0.);
+          float t = mod(time, 100.);
+          float slot = floor(t / 1.8), local = t - slot * 1.8;
+          // двойной удар: сильный разлёт и вдогонку послабее
+          float beat = max(smoothstep(0., .07, local) * exp(-local * 3.4), .7 * smoothstep(.62, .68, local) * exp(-max(local - .62, 0.) * 7.));
+          float amp = max(max(beat, exp(-age * 3.)), clamp((length(vel) - .01) * 14., 0., 1.)) * g;
+          float big = step(.4, rnd(vec2(slot, 31.)));
+          float sc = mix(1., .84, smoothstep(0., .5, g));
+          vec3 col = vec3(0.);
+          for (int i = 0; i < 3; i++) {
+            float fi = float(i);
+            float ang = fi * 2.0944 + rnd(vec2(slot, 32.)) * 6.2832;
+            vec2 off = vec2(cos(ang), sin(ang) * .8) * (.014 * g + .13 * amp) + (mouse - .5) * (fi - 1.) * .14 * power;
+            vec2 q = (st - .5 - off) / (sc * (1. + (fi - 1.) * .13 * amp)) + .5;
+            // в крупный удар слой ещё и режется на полосы, которые разъезжаются
+            float band = floor(q.y * 13. + rnd(vec2(slot, 33.)) * 5.), fr = floor(t * 16.);
+            q.x += step(.52, rnd(vec2(band, fr + fi))) * (rnd(vec2(band + fr, fi + slot)) - .5) * .6 * amp * big;
+            float v = smoothstep(.35, .65, texture2D(tex, q).r) * step(0., min(q.x, q.y)) * step(max(q.x, q.y), 1.);
+            if (i == 0) col.r = v; else if (i == 1) col.g = v; else col.b = v;
+          }
+          col = mix(vec3(frame_.x), col, smoothstep(0., .06, g));
+          vec2 e_ = abs(st - .5) - .5 + corner;
+          float sd = length(max(e_, 0.)) + min(max(e_.x, e_.y), 0.) - corner;
+          col = mix(col, vec3(.227), dark * (1. - g) * smoothstep(-.012, -.005, sd));
+          return vec4(col * frame_.y, frame_.y);
+        }
         vec4 ps1(vec2 st) {
           float age = time - burst;
           float g = smoothstep(0., 1., clamp(power + exp(-age * 2.2), 0., 1.));
@@ -741,6 +773,7 @@
         void main() {
           vec2 st = (uv - .5) * 3. + .5;
           if (mode < 1.5) { gl_FragColor = soft(st); return; }
+          if (mode > 10.5) { gl_FragColor = rgbFx(st); return; }
           if (mode > 9.5) { gl_FragColor = shoeFx(st); return; }
           if (mode > 8.5) { gl_FragColor = ps1(st); return; }
           if (mode > 7.5) { jolt = 1.; gl_FragColor = bars(st); return; }
@@ -873,7 +906,7 @@
         const c = document.createElement('canvas'); c.width = c.height = 128; c.setAttribute('aria-hidden', 'true'); button.append(c)
         return [+button.dataset.value, c.getContext('2d')]
       })
-      const poses = { 1: [.5, .62, .25], 2: [.5, .6, .3], 3: [.62, .55, 9], 4: [.86, .22, 9], 5: [.5, .5, 9], 6: [.4, .6, 9], 7: [.5, .5, 9], 8: [.5, .5, 9], 9: [.5, .5, 9], 10: [.5, .5, 9] }
+      const poses = { 1: [.5, .62, .25], 2: [.5, .6, .3], 3: [.62, .55, 9], 4: [.86, .22, 9], 5: [.5, .5, 9], 6: [.4, .6, 9], 7: [.5, .5, 9], 8: [.5, .5, 9], 9: [.5, .5, 9], 10: [.5, .5, 9], 11: [.5, .5, 9] }
       function snap(mode, ctx) {
         // увеличенным кубику и кинескопу нужен кадр пошире
         const side = canvas.width, span = mode === 4 || mode === 5 ? 2.1 : mode >= 7 ? 1.08 : 1.55
@@ -934,7 +967,7 @@
       function thumbs() {
         look()
         for (const [mode, ctx] of shots) {
-          const [mx, my, age] = poses[mode], t = mode === 6 ? 7.82 : 3.37
+          const [mx, my, age] = poses[mode], t = mode === 6 ? 7.82 : mode === 11 ? 3.74 : 3.37
           gl.uniform1f(u.mode, mode); gl.uniform2f(u.mouse, mx, my); gl.uniform2f(u.vel, .012, 0)
           gl.uniform1f(u.power, 1); gl.uniform1f(u.kick, 0); gl.uniform1f(u.time, t); gl.uniform1f(u.burst, t - age)
           gl.drawArrays(gl.TRIANGLES, 0, 3)
