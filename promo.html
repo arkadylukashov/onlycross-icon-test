@@ -70,6 +70,54 @@
       g.fillStyle = shade; g.fillRect(cx - w, cy + h * .75 - w, w * 2, w * 2); g.restore()
       sliced(g, img, cx - w / 2, cy - h / 2, w, h, amp)
     }
+    // куда смотрит курсор или палец: -1..1, без движения кроссовок сам слегка покачивается
+    const look = { x: 0, y: 0, tx: 0, ty: 0, at: -1e9 }
+    function aim(e) { look.tx = Math.max(-1, Math.min(1, (e.clientX / W - .5) * 2.4)); look.ty = Math.max(-1, Math.min(1, (e.clientY / H - .45) * 2.4)); look.at = performance.now() }
+    const cache = new Map()
+    function prepared(img) {
+      if (!cache.has(img)) {
+        const dark = make(img.width, img.height), d = dark.getContext('2d')
+        d.drawImage(img, 0, 0); d.globalCompositeOperation = 'source-atop'; d.fillStyle = 'rgba(6,8,18,.74)'; d.fillRect(0, 0, img.width, img.height)
+        cache.set(img, { dark, lit: make(img.width, img.height) })
+      }
+      return cache.get(img)
+    }
+    // поворот в перспективе: картинка режется на вертикальные полоски, ближний край крупнее дальнего
+    function turned(img, cx, cy, w, h, yaw, jolt) {
+      const n = 56, c = Math.cos(yaw), si = Math.sin(yaw)
+      const at = (u) => { const k = 1 / (1 + u * si * .9); return [u * w * c * k, k] }
+      const dxj = Math.random() < jolt ? rnd(-30, 30) * jolt : 0
+      for (let i = 0; i < n; i++) {
+        const [x0] = at(i / n - .5), [x1] = at((i + 1) / n - .5), [, k] = at((i + .5) / n - .5)
+        ctx.drawImage(img, i * img.width / n, 0, img.width / n, img.height, cx + x0 + dxj, cy - h * k / 2, x1 - x0 + .7, h * k)
+      }
+    }
+    function shoe3d(img, cx, cy, w, jolt = 0) {
+      const { dark, lit } = prepared(img), h = w * img.height / img.width, yaw = look.x * .55, pitch = look.y
+      const floor = ctx.createRadialGradient(0, 0, 0, 0, 0, w * .5)
+      floor.addColorStop(0, 'rgba(120,130,180,.34)'); floor.addColorStop(1, 'rgba(120,130,180,0)')
+      ctx.save(); ctx.translate(cx - look.x * 46, cy + h * .8 - pitch * 12); ctx.scale(1, .17); ctx.fillStyle = floor; ctx.fillRect(-w, -w, w * 2, w * 2); ctx.restore()
+      const hh = h * (1 - Math.abs(pitch) * .1), y = cy + pitch * 16
+      for (let k = 8; k > 0; k--) turned(dark, cx - look.x * k * 2.1, y - pitch * k * 1.5, w, hh, yaw, 0)
+      const g = lit.getContext('2d')
+      g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, lit.width, lit.height); g.drawImage(img, 0, 0)
+      g.globalCompositeOperation = 'source-atop'
+      const px = lit.width * (.5 - look.x * .55), shine = g.createLinearGradient(px - lit.width * .22, 0, px + lit.width * .22, lit.height * .5)
+      shine.addColorStop(0, 'rgba(255,255,255,0)'); shine.addColorStop(.5, 'rgba(255,255,255,.3)'); shine.addColorStop(1, 'rgba(255,255,255,0)')
+      g.fillStyle = shine; g.fillRect(0, 0, lit.width, lit.height)
+      turned(lit, cx, y, w, hh, yaw, jolt)
+    }
+    // три плана: гигантская надпись сзади едет меньше всех, кроссовок больше, подписи впереди сильнее всего
+    function showcase(img, cx, cy, back, a, jolt) {
+      ctx.save(); ctx.globalAlpha = a * .9
+      ctx.font = `900 ${W * .34}px -apple-system, BlinkMacSystemFont, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
+      ctx.lineWidth = 1.5; ctx.strokeStyle = '#2b2b33'
+      back.forEach((word, i) => ctx.strokeText(word, cx + look.x * 20 * (i ? -1 : 1), cy - W * .17 + i * W * .34 + look.y * 14))
+      ctx.restore()
+      ctx.save(); ctx.globalAlpha = a
+      shoe3d(img, cx + look.x * 26, cy, Math.min(W * .82, 400) * (1.25 - .25 * a), jolt)
+      ctx.restore()
+    }
     function text(g, value, x, y, size, color = '#fff', weight = 700, split = 0) {
       g.font = `${weight} ${size}px -apple-system, BlinkMacSystemFont, sans-serif`
       g.textAlign = 'center'; g.textBaseline = 'middle'
@@ -98,14 +146,18 @@
     const size = () => Math.min(W * .6, 260)
 
     const modes = {
-      // 1. держишь — копится заряд, отпустил — взрыв и кроссовок с промокодом
+      // 1. держишь — копится заряд, отпустил — взрыв и кроссовок, который поворачивается за курсором
       charge: {
         enter() { this.v = 0; this.hold = false; this.boom = 0; this.list = []; hint.textContent = 'Держи палец на экране, потом отпусти'; actions() },
-        down() { if (this.boom) { if (performance.now() - this.boom > 900) this.enter() } else this.hold = true },
+        down() { if (!this.boom) this.hold = true },
         up() {
           if (!this.hold) return
           this.hold = false
-          if (this.v > .35) { this.boom = performance.now(); this.list = burst(W / 2, H * .42, size(), .6 + this.v); hint.textContent = 'Тапни, чтобы повторить'; navigator.vibrate?.(60) }
+          if (this.v > .35) {
+            this.boom = performance.now(); this.list = burst(W / 2, H * .42, size(), .6 + this.v); navigator.vibrate?.(60)
+            hint.textContent = 'Води мышкой или пальцем'
+            actions(['Ещё раз', () => this.enter()])
+          }
         },
         draw(t, dt) {
           const cx = W / 2, cy = H * .42, s = size()
@@ -118,66 +170,116 @@
             rgbLogo(ctx, cx + rnd(-j, j), cy + rnd(-j, j), s * (1 - this.v * .12), this.v * this.v, t)
             return
           }
-          const age = (performance.now() - this.boom) / 1000
+          const age = (performance.now() - this.boom) / 1000, a = ease((age - .3) / .5)
+          if (a > 0) showcase(shoes[1], cx, cy - 10, ['ONLY', 'CROSS'], a, (1 - a) * .9 + (Math.random() < .02 ? .6 : 0))
           parts(this.list, dt)
           if (age < .12) { ctx.fillStyle = `rgba(255,255,255,${1 - age / .12})`; ctx.fillRect(0, 0, W, H) }
-          const a = ease((age - .3) / .5)
           if (a > 0) {
             ctx.globalAlpha = a
-            shoe(ctx, shoes[1], cx, cy - 10, Math.min(W * .86, 420) * (1.3 - .3 * a), (1 - a) * 1.2 + (Math.random() < .03 ? .5 : 0))
-            text(ctx, 'CROSS30', cx, cy + s * .62, 34, LIME, 800, (1 - a) * 8 + 1)
-            text(ctx, 'пример промокода', cx, cy + s * .62 + 28, 13, '#8a8a90', 400)
+            const fx = cx + look.x * 58, fy = cy + s * .72 + look.y * 18
+            text(ctx, 'CROSS30', fx, fy, 34, LIME, 800, (1 - a) * 8 + 1)
+            text(ctx, 'пример промокода', fx, fy + 28, 13, '#8a8a90', 400)
             ctx.globalAlpha = 1
           }
         },
       },
-      // 2. под помехами пара из каталога: стираешь пальцем
+      // 2. пропал сигнал: помехи на весь экран затягиваются обратно, надо успеть расчистить пару
       noise: {
         index: 0,
         enter() {
-          this.mask = make(stage.width, stage.height); this.cover = make(stage.width, stage.height)
-          this.grid = new Set(); this.open = 0; this.last = null; this.hold = false
-          hint.textContent = 'Сотри помехи пальцем'; actions()
+          this.mask = make(Math.ceil(W / 2), Math.ceil(H / 2)); this.cover = make(Math.ceil(W / 2), Math.ceil(H / 2))
+          this.heat = new Float32Array(12 * 8); this.open = 0; this.last = null; this.hold = false; this.blocks = []; this.found = 0; this.fade = 0
+          hint.textContent = 'Стирай помехи быстрее, чем они затягиваются'; actions()
         },
-        area() { const w = Math.min(W * .86, 420); return { x: W / 2 - w / 2, y: H * .42 - w * .3, w, h: w * .6 } },
+        area() { const w = Math.min(W * .82, 400); return { x: W / 2 - w / 2, y: H * .42 - w * .27, w, h: w * .54 } },
         down(x, y) { this.hold = true; this.last = [x, y]; this.move(x, y) },
         up() { this.hold = false },
         move(x, y) {
-          if (!this.hold) return
+          if (!this.hold || this.open) return
           const m = this.mask.getContext('2d')
-          m.setTransform(dpr, 0, 0, dpr, 0, 0); m.lineWidth = 62; m.lineCap = 'round'; m.strokeStyle = '#000'
-          m.beginPath(); m.moveTo(...this.last); m.lineTo(x + .1, y); m.stroke()
+          m.setTransform(.5, 0, 0, .5, 0, 0); m.globalCompositeOperation = 'source-over'; m.lineCap = 'round'; m.lineJoin = 'round'
+          // мягкий край: широкий полупрозрачный мазок и плотная середина
+          for (const [width, alpha] of [[108, .35], [74, .6], [48, 1]]) {
+            m.lineWidth = width; m.strokeStyle = `rgba(0,0,0,${alpha})`
+            m.beginPath(); m.moveTo(...this.last); m.lineTo(x + .1, y); m.stroke()
+          }
           const [px, py] = this.last, a = this.area(), steps = Math.ceil(Math.hypot(x - px, y - py) / 12) + 1
           for (let k = 0; k <= steps; k++) {
             const sx = px + (x - px) * k / steps, sy = py + (y - py) * k / steps
-            for (let i = 0; i < 12; i++) for (let j = 0; j < 7; j++) {
-              if (Math.hypot(a.x + (i + .5) * a.w / 12 - sx, a.y + (j + .5) * a.h / 7 - sy) < 34) this.grid.add(i * 10 + j)
+            for (let i = 0; i < 12; i++) for (let j = 0; j < 8; j++) {
+              if (Math.hypot(a.x + (i + .5) * a.w / 12 - sx, a.y + (j + .5) * a.h / 8 - sy) < 42) this.heat[i * 8 + j] = 1
             }
           }
           this.last = [x, y]
-          if (!this.open && this.grid.size > 50) {
-            this.open = performance.now(); hint.textContent = 'Пара найдена. Цена для примера'
-            actions(['Следующая пара', () => { this.index++; this.enter() }])
-          }
         },
-        draw(t) {
+        // сигнал пойман: остатки помех разлетаются кусками
+        reveal() {
+          this.open = performance.now(); this.hold = false; navigator.vibrate?.([30, 30, 60])
+          for (let y = 0; y < H; y += 46) for (let x = 0; x < W; x += 46) {
+            const dx = x - W / 2, dy = y - H * .42, d = Math.hypot(dx, dy) || 1
+            this.blocks.push({ x, y, sx: Math.random() * 90 | 0, sy: Math.random() * 250 | 0, vx: dx / d * rnd(260, 620), vy: dy / d * rnd(260, 620), wait: d / 1400, a: 1 })
+          }
+          hint.textContent = 'Сигнал пойман. Цена для примера'
+          actions(['Следующая пара', () => { this.index++; this.enter() }])
+        },
+        draw(t, dt) {
           const cx = W / 2, cy = H * .42, a = this.area(), img = shoes[this.index % 2]
-          shoe(ctx, img, cx, cy, a.w, 0)
-          text(ctx, ['ASICS Gel-Nimbus 19', 'Air Jordan 1 Low'][this.index % 2], cx, cy + a.h * .62, 17, '#fff', 600)
-          text(ctx, ['от 11 990 ₽', 'от 14 490 ₽'][this.index % 2], cx, cy + a.h * .62 + 30, 24, LIME, 800)
-          const gone = this.open ? clamp((performance.now() - this.open) / 600) : 0
-          if (gone >= 1) return
-          const c = this.cover.getContext('2d'), frame = grainFrames[Math.floor(t * 18) % grainFrames.length]
-          c.setTransform(1, 0, 0, 1, 0, 0); c.globalCompositeOperation = 'source-over'
-          c.imageSmoothingEnabled = false
-          c.drawImage(frame, 0, 0, this.cover.width, this.cover.height)
-          // тёмные полосы бегут по помехам
-          for (let i = 0; i < 6; i++) { c.fillStyle = 'rgba(0,0,0,.45)'; c.fillRect(0, ((t * 90 + i * 190) % (this.cover.height + 80)) - 80, this.cover.width, 26 + i * 6) }
+          const frame = grainFrames[Math.floor(t * 20) % grainFrames.length]
+          if (this.open) {
+            const age = (performance.now() - this.open) / 1000, in_ = ease(age / .55)
+            showcase(img, cx, cy, this.index % 2 ? ['AIR', 'JORDAN'] : ['GEL', 'NIMBUS'], in_, (1 - in_) * .9)
+            const fx = cx + look.x * 54, fy = cy + a.h * .8 + look.y * 16
+            ctx.globalAlpha = in_
+            text(ctx, ['ASICS Gel-Nimbus 19', 'Air Jordan 1 Low'][this.index % 2], fx, fy, 17, '#fff', 600)
+            text(ctx, ['от 11 990 ₽', 'от 14 490 ₽'][this.index % 2], fx, fy + 32, 28, LIME, 800, (1 - in_) * 10)
+            ctx.globalAlpha = 1
+            for (const b of this.blocks) {
+              if (age < b.wait) { ctx.drawImage(frame, b.sx, b.sy, 24, 24, b.x, b.y, 47, 47); continue }
+              b.x += b.vx * dt; b.y += b.vy * dt; b.a = Math.max(0, b.a - dt * 1.8)
+              if (b.a) { ctx.globalAlpha = b.a; ctx.drawImage(frame, b.sx, b.sy, 24, 24, b.x, b.y, 47 * b.a, 47 * b.a); ctx.globalAlpha = 1 }
+            }
+            return
+          }
+          sliced(ctx, img, a.x, cy - a.w * img.height / img.width / 2, a.w, a.w * img.height / img.width, .35)
+          // помехи затягиваются: старые мазки постепенно исчезают из маски
+          const m = this.mask.getContext('2d')
+          // порциями, а не каждый кадр: слишком слабое стирание canvas округляет в ноль
+          this.fade += dt
+          if (this.fade > .2) { m.setTransform(1, 0, 0, 1, 0, 0); m.globalCompositeOperation = 'destination-out'; m.fillStyle = 'rgba(0,0,0,.11)'; m.fillRect(0, 0, this.mask.width, this.mask.height); this.fade = 0 }
+          let lit = 0
+          for (let i = 0; i < this.heat.length; i++) { this.heat[i] = Math.max(0, this.heat[i] - dt * .28); if (this.heat[i] > 0) lit++ }
+          this.found += (Math.min(1, lit / (this.heat.length * .72)) - this.found) * .2
+          if (this.found > .96) { this.reveal(); return }
+          const c = this.cover.getContext('2d'), cw = this.cover.width, ch = this.cover.height
+          c.globalCompositeOperation = 'source-over'; c.imageSmoothingEnabled = false
+          sliced(c, frame, 0, 0, cw, ch, .25)
+          // кадр уплывает: толстые тёмные валики и светлые строки
+          for (let i = 0; i < 4; i++) {
+            const y = ((t * (40 + i * 23) + i * 137) % (ch + 90)) - 90, shade = c.createLinearGradient(0, y, 0, y + 70)
+            shade.addColorStop(0, 'rgba(0,0,0,0)'); shade.addColorStop(.6, 'rgba(0,0,0,.72)'); shade.addColorStop(.62, 'rgba(255,255,255,.22)'); shade.addColorStop(1, 'rgba(0,0,0,0)')
+            c.fillStyle = shade; c.fillRect(0, y, cw, 70)
+          }
+          // цвет проступает изредка
+          const beat = t % 2.6
+          if (beat < .35) {
+            const y = (Math.floor(t / 2.6) * 97) % ch
+            ;['#ff2a2a', '#C6F432', '#2a6bff', '#7B45FF'].forEach((color, i) => { c.globalAlpha = .34; c.fillStyle = color; c.fillRect(rnd(-20, 20), y + i * 9, cw, 7) })
+            c.globalAlpha = 1
+          }
+          c.save(); c.scale(.5, .5)
+          text(c, 'НЕТ СИГНАЛА', cx + rnd(-2, 2), H * .17, Math.min(34, W * .085), '#fff', 800, beat < .35 ? 9 : 3)
+          c.restore()
           c.globalCompositeOperation = 'destination-out'; c.drawImage(this.mask, 0, 0)
-          // помехи держатся в круге вокруг пары, края экрана остаются чёрными
-          ctx.save(); ctx.globalAlpha = 1 - gone
-          ctx.beginPath(); ctx.roundRect(cx - a.w / 2 - 8, cy - a.h / 2 - 20, a.w + 16, a.h * 1.5, 24); ctx.clip()
-          ctx.drawImage(this.cover, 0, 0, W, H); ctx.restore()
+          ctx.imageSmoothingEnabled = false; ctx.drawImage(this.cover, 0, 0, W, H); ctx.imageSmoothingEnabled = true
+          // прицел под пальцем и шкала сигнала
+          if (this.hold && this.last) {
+            const [x, y] = this.last
+            ctx.lineWidth = 2
+            ;[['#ff2a2a', -3], ['#C6F432', 0], ['#2a6bff', 3]].forEach(([color, d]) => { ctx.strokeStyle = color; ctx.beginPath(); ctx.arc(x + d + rnd(-1, 1), y, 46, 0, 7); ctx.stroke() })
+          }
+          const bw = Math.min(W * .6, 240), by = H - 150
+          for (let i = 0; i < 24; i++) { ctx.fillStyle = i < this.found * 24 ? LIME : '#2a2a30'; ctx.fillRect(cx - bw / 2 + i * bw / 24, by, bw / 24 - 2, 8) }
+          text(ctx, `сигнал ${Math.round(this.found * 100)}%`, cx, by + 24, 13, '#fff', 600)
         },
       },
       // 3. таймер дропа: чем ближе, тем сильнее глич
@@ -275,11 +377,13 @@
     function loop(now) {
       const dt = Math.min(.05, (now - last) / 1000); last = now
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H)
+      if (performance.now() - look.at > 2500) { look.tx = Math.sin(now / 1400) * .6; look.ty = Math.sin(now / 2100) * .35 }
+      look.x += (look.tx - look.x) * .09; look.y += (look.ty - look.y) * .09
       mode.draw(now / 1000, dt)
       requestAnimationFrame(loop)
     }
-    stage.addEventListener('pointerdown', (e) => { stage.setPointerCapture(e.pointerId); mode.down(e.clientX, e.clientY) })
-    stage.addEventListener('pointermove', (e) => mode.move?.(e.clientX, e.clientY))
+    stage.addEventListener('pointerdown', (e) => { aim(e); stage.setPointerCapture(e.pointerId); mode.down(e.clientX, e.clientY) })
+    stage.addEventListener('pointermove', (e) => { aim(e); mode.move?.(e.clientX, e.clientY) })
     stage.addEventListener('pointerup', () => mode.up())
     stage.addEventListener('pointercancel', () => mode.up())
     addEventListener('resize', resize)
