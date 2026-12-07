@@ -1,0 +1,313 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <meta name="robots" content="noindex">
+  <title>Onlycross</title>
+  <style>
+    html, body { margin: 0; height: 100%; overflow: hidden; background: #000; color: #fff; font: 14px/1.4 -apple-system, BlinkMacSystemFont, sans-serif; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+    canvas#stage { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; }
+    .bar { position: fixed; left: 0; right: 0; bottom: calc(14px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; align-items: center; gap: 12px; pointer-events: none; }
+    .hint { color: #8a8a90; font-size: 13px; text-align: center; padding: 0 20px; min-height: 18px; }
+    .row { display: flex; gap: 8px; min-height: 40px; }
+    .tabs { display: flex; gap: 2px; padding: 2px; border-radius: 12px; background: #131315; pointer-events: auto; }
+    button { border: 0; font: inherit; color: #8a8a90; background: none; border-radius: 10px; padding: 0 14px; height: 36px; cursor: pointer; pointer-events: auto; -webkit-tap-highlight-color: transparent; }
+    .tabs button[aria-pressed="true"] { background: #26262a; color: #fff; }
+    .row button { height: 40px; background: #1c1c20; color: #fff; }
+  </style>
+</head>
+<body>
+  <canvas id="stage"></canvas>
+  <div class="bar">
+    <div class="hint"></div>
+    <div class="row"></div>
+    <div class="tabs">
+      <button data-mode="charge">Заряд</button>
+      <button data-mode="noise">Шум</button>
+      <button data-mode="drop">Дроп</button>
+      <button data-mode="story">Сторис</button>
+    </div>
+  </div>
+  <script>
+    const stage = document.getElementById('stage'), ctx = stage.getContext('2d')
+    const hint = document.querySelector('.hint'), row = document.querySelector('.row')
+    const LIME = '#C6F432', PURPLE = '#7B45FF'
+    let W = 0, H = 0, dpr = 1
+    const make = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c }
+    const load = (src) => new Promise((ok) => { const i = new Image(); i.onload = () => ok(i); i.src = src })
+    const rnd = (a, b) => a + Math.random() * (b - a)
+    const clamp = (v) => Math.max(0, Math.min(1, v))
+    const ease = (v) => 1 - (1 - clamp(v)) ** 3
+    let logo, shoes, tints, tiles
+    const buffer = make(640, 640), bx = buffer.getContext('2d')
+
+    // логотип по каналам: красный, зелёный, синий складываются в белый и расходятся на amp
+    function rgbLogo(g, cx, cy, size, amp, t) {
+      bx.globalCompositeOperation = 'source-over'; bx.clearRect(0, 0, 640, 640)
+      bx.globalCompositeOperation = 'lighter'
+      tints.forEach((tint, i) => {
+        const a = i * 2.094 + Math.floor(t * 3) * 1.7, r = 3 + amp * 52
+        bx.drawImage(tint, 64 + Math.cos(a) * r, 64 + Math.sin(a) * r * .7, 512, 512)
+      })
+      g.save(); g.globalCompositeOperation = 'lighter'
+      sliced(g, buffer, cx - size * .625, cy - size * .625, size * 1.25, size * 1.25, amp)
+      g.restore()
+    }
+    // картинка полосами: чем больше amp, тем чаще и дальше они съезжают
+    function sliced(g, img, x, y, w, h, amp) {
+      const n = 18, sh = img.height / n
+      for (let i = 0; i < n; i++) {
+        const dx = Math.random() < amp * .45 ? rnd(-.3, .3) * w * amp : 0
+        g.drawImage(img, 0, i * sh, img.width, sh, x + dx, y + i * h / n, w, h / n + .6)
+      }
+    }
+    function shoe(g, img, cx, cy, w, amp) {
+      const h = w * img.height / img.width
+      const shade = g.createRadialGradient(cx, cy + h * .75, 0, cx, cy + h * .75, w * .5)
+      shade.addColorStop(0, 'rgba(120,130,170,.28)'); shade.addColorStop(1, 'rgba(120,130,170,0)')
+      g.save(); g.translate(cx, cy + h * .75); g.scale(1, .18); g.translate(-cx, -cy - h * .75)
+      g.fillStyle = shade; g.fillRect(cx - w, cy + h * .75 - w, w * 2, w * 2); g.restore()
+      sliced(g, img, cx - w / 2, cy - h / 2, w, h, amp)
+    }
+    function text(g, value, x, y, size, color = '#fff', weight = 700, split = 0) {
+      g.font = `${weight} ${size}px -apple-system, BlinkMacSystemFont, sans-serif`
+      g.textAlign = 'center'; g.textBaseline = 'middle'
+      if (split) {
+        g.save(); g.globalCompositeOperation = 'lighter'
+        ;[['#f00', -split], ['#0f0', 0], ['#00f', split]].forEach(([c, d]) => { g.fillStyle = c; g.fillText(value, x + d, y) })
+        g.restore()
+      } else { g.fillStyle = color; g.fillText(value, x, y) }
+    }
+    // взрыв: плитки логотипа разлетаются с вращением
+    function burst(cx, cy, size, power) {
+      const k = size / 512
+      return tiles.map((tile) => ({ ...tile, x: cx + (tile.sx - 256) * k, y: cy + (tile.sy - 256) * k, size: 32 * k, vx: (tile.sx - 256) * rnd(1, 3.4) * power + rnd(-60, 60), vy: (tile.sy - 256) * rnd(1, 3.4) * power + rnd(-160, 60), a: 0, va: rnd(-9, 9), tint: Math.random() * 3 | 0 }))
+    }
+    function parts(list, dt) {
+      for (const p of list) {
+        p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 520 * dt; p.a += p.va * dt
+        ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.a); ctx.globalCompositeOperation = 'lighter'
+        ctx.drawImage(Math.abs(p.vx) > 220 ? tints[p.tint] : logo, p.sx - 16, p.sy - 16, 32, 32, -p.size / 2, -p.size / 2, p.size, p.size)
+        ctx.restore()
+      }
+    }
+    function actions(...list) {
+      row.replaceChildren(...list.map(([label, run]) => { const b = document.createElement('button'); b.textContent = label; b.onclick = () => run(b); return b }))
+    }
+    const size = () => Math.min(W * .6, 260)
+
+    const modes = {
+      // 1. держишь — копится заряд, отпустил — взрыв и кроссовок с промокодом
+      charge: {
+        enter() { this.v = 0; this.hold = false; this.boom = 0; this.list = []; hint.textContent = 'Держи палец на экране, потом отпусти'; actions() },
+        down() { if (this.boom) { if (performance.now() - this.boom > 900) this.enter() } else this.hold = true },
+        up() {
+          if (!this.hold) return
+          this.hold = false
+          if (this.v > .35) { this.boom = performance.now(); this.list = burst(W / 2, H * .42, size(), .6 + this.v); hint.textContent = 'Тапни, чтобы повторить'; navigator.vibrate?.(60) }
+        },
+        draw(t, dt) {
+          const cx = W / 2, cy = H * .42, s = size()
+          if (!this.boom) {
+            this.v = clamp(this.v + (this.hold ? dt / 1.6 : -dt * 1.4))
+            const j = this.v * this.v * 9
+            ctx.lineWidth = 4; ctx.lineCap = 'round'
+            ctx.strokeStyle = '#1c1c20'; ctx.beginPath(); ctx.arc(cx, cy, s * .72, 0, 7); ctx.stroke()
+            if (this.v > 0) { ctx.strokeStyle = this.v >= 1 ? PURPLE : LIME; ctx.beginPath(); ctx.arc(cx, cy, s * .72, -Math.PI / 2, -Math.PI / 2 + this.v * 2 * Math.PI); ctx.stroke() }
+            rgbLogo(ctx, cx + rnd(-j, j), cy + rnd(-j, j), s * (1 - this.v * .12), this.v * this.v, t)
+            return
+          }
+          const age = (performance.now() - this.boom) / 1000
+          parts(this.list, dt)
+          if (age < .12) { ctx.fillStyle = `rgba(255,255,255,${1 - age / .12})`; ctx.fillRect(0, 0, W, H) }
+          const a = ease((age - .3) / .5)
+          if (a > 0) {
+            ctx.globalAlpha = a
+            shoe(ctx, shoes[1], cx, cy - 10, Math.min(W * .86, 420) * (1.3 - .3 * a), (1 - a) * 1.2 + (Math.random() < .03 ? .5 : 0))
+            text(ctx, 'CROSS30', cx, cy + s * .62, 34, LIME, 800, (1 - a) * 8 + 1)
+            text(ctx, 'пример промокода', cx, cy + s * .62 + 28, 13, '#8a8a90', 400)
+            ctx.globalAlpha = 1
+          }
+        },
+      },
+      // 2. под помехами пара из каталога: стираешь пальцем
+      noise: {
+        index: 0,
+        enter() {
+          this.mask = make(stage.width, stage.height); this.cover = make(stage.width, stage.height)
+          this.grid = new Set(); this.open = 0; this.last = null; this.hold = false
+          hint.textContent = 'Сотри помехи пальцем'; actions()
+        },
+        area() { const w = Math.min(W * .86, 420); return { x: W / 2 - w / 2, y: H * .42 - w * .3, w, h: w * .6 } },
+        down(x, y) { this.hold = true; this.last = [x, y]; this.move(x, y) },
+        up() { this.hold = false },
+        move(x, y) {
+          if (!this.hold) return
+          const m = this.mask.getContext('2d')
+          m.setTransform(dpr, 0, 0, dpr, 0, 0); m.lineWidth = 62; m.lineCap = 'round'; m.strokeStyle = '#000'
+          m.beginPath(); m.moveTo(...this.last); m.lineTo(x + .1, y); m.stroke()
+          const [px, py] = this.last, a = this.area(), steps = Math.ceil(Math.hypot(x - px, y - py) / 12) + 1
+          for (let k = 0; k <= steps; k++) {
+            const sx = px + (x - px) * k / steps, sy = py + (y - py) * k / steps
+            for (let i = 0; i < 12; i++) for (let j = 0; j < 7; j++) {
+              if (Math.hypot(a.x + (i + .5) * a.w / 12 - sx, a.y + (j + .5) * a.h / 7 - sy) < 34) this.grid.add(i * 10 + j)
+            }
+          }
+          this.last = [x, y]
+          if (!this.open && this.grid.size > 50) {
+            this.open = performance.now(); hint.textContent = 'Пара найдена. Цена для примера'
+            actions(['Следующая пара', () => { this.index++; this.enter() }])
+          }
+        },
+        draw(t) {
+          const cx = W / 2, cy = H * .42, a = this.area(), img = shoes[this.index % 2]
+          shoe(ctx, img, cx, cy, a.w, 0)
+          text(ctx, ['ASICS Gel-Nimbus 19', 'Air Jordan 1 Low'][this.index % 2], cx, cy + a.h * .62, 17, '#fff', 600)
+          text(ctx, ['от 11 990 ₽', 'от 14 490 ₽'][this.index % 2], cx, cy + a.h * .62 + 30, 24, LIME, 800)
+          const gone = this.open ? clamp((performance.now() - this.open) / 600) : 0
+          if (gone >= 1) return
+          const c = this.cover.getContext('2d'), frame = grainFrames[Math.floor(t * 18) % grainFrames.length]
+          c.setTransform(1, 0, 0, 1, 0, 0); c.globalCompositeOperation = 'source-over'
+          c.imageSmoothingEnabled = false
+          c.drawImage(frame, 0, 0, this.cover.width, this.cover.height)
+          // тёмные полосы бегут по помехам
+          for (let i = 0; i < 6; i++) { c.fillStyle = 'rgba(0,0,0,.45)'; c.fillRect(0, ((t * 90 + i * 190) % (this.cover.height + 80)) - 80, this.cover.width, 26 + i * 6) }
+          c.globalCompositeOperation = 'destination-out'; c.drawImage(this.mask, 0, 0)
+          // помехи держатся в круге вокруг пары, края экрана остаются чёрными
+          ctx.save(); ctx.globalAlpha = 1 - gone
+          ctx.beginPath(); ctx.roundRect(cx - a.w / 2 - 8, cy - a.h / 2 - 20, a.w + 16, a.h * 1.5, 24); ctx.clip()
+          ctx.drawImage(this.cover, 0, 0, W, H); ctx.restore()
+        },
+      },
+      // 3. таймер дропа: чем ближе, тем сильнее глич
+      drop: {
+        enter() {
+          this.end = performance.now() + (2 * 3600 + 14 * 60 + 9) * 1000; this.done = 0; this.list = []
+          hint.textContent = 'Таймер для примера'
+          actions(['Напомнить', (b) => { b.textContent = b.textContent === 'Напомнить' ? 'Напомним' : 'Напомнить' }], ['Показать финал', () => { this.done = 0; this.list = []; this.end = performance.now() + 8000 }])
+        },
+        down() {}, up() {},
+        draw(t, dt) {
+          const cx = W / 2, cy = H * .36, s = size() * .8
+          const left = Math.max(0, (this.end - performance.now()) / 1000)
+          if (left > 0) {
+            const near = clamp(1 - left / 8), beat = (left % 1) > .82 ? 1 : 0
+            const amp = .04 + near * .6 + beat * (.12 + near * .5)
+            rgbLogo(ctx, cx, cy, s, amp, t)
+            const n = Math.ceil(left), pad = (v) => String(v).padStart(2, '0')
+            text(ctx, `${pad(n / 3600 | 0)}:${pad(n / 60 % 60 | 0)}:${pad(n % 60)}`, cx, cy + s * .85, Math.min(W * .15, 60), '#fff', 800, 1 + amp * 12)
+            text(ctx, 'до дропа', cx, cy + s * .85 + 44, 15, '#8a8a90', 400)
+            return
+          }
+          if (!this.done) { this.done = performance.now(); this.list = burst(cx, cy, s, 1.2); navigator.vibrate?.([40, 40, 90]) }
+          const a = ease((performance.now() - this.done - 250) / 600)
+          parts(this.list, dt)
+          ctx.globalAlpha = a
+          shoe(ctx, shoes[1], cx, cy + 20, Math.min(W * .86, 420), (1 - a) + (Math.random() < .04 ? .5 : 0))
+          text(ctx, 'Дроп открыт', cx, cy + s * .95, 30, LIME, 800)
+          ctx.globalAlpha = 1
+        },
+      },
+      // 4. вертикальный ролик 9:16, его можно записать и сохранить
+      story: {
+        canvas: make(720, 1280),
+        enter() { this.start = performance.now(); this.recorder = null; this.file = null; hint.textContent = '6 секунд для сторис'; this.buttons() },
+        buttons() {
+          if (this.file) actions(['Сохранить видео', () => this.save()], ['Записать заново', () => this.record()])
+          else actions(['Записать видео', () => this.record()])
+        },
+        record() {
+          const type = window.MediaRecorder && ['video/mp4', 'video/webm;codecs=vp9', 'video/webm'].find((v) => MediaRecorder.isTypeSupported(v))
+          if (!type || !this.canvas.captureStream) { hint.textContent = 'Этот браузер не умеет записывать видео, сделай запись экрана'; return }
+          const chunks = [], recorder = new MediaRecorder(this.canvas.captureStream(30), { mimeType: type, videoBitsPerSecond: 8e6 })
+          recorder.ondataavailable = (e) => chunks.push(e.data)
+          recorder.onstop = () => {
+            if (this.recorder !== recorder) return
+            this.recorder = null
+            this.file = new File(chunks, `onlycross.${type.includes('mp4') ? 'mp4' : 'webm'}`, { type: type.split(';')[0] })
+            hint.textContent = 'Видео готово'; this.buttons()
+          }
+          this.file = null; this.recorder = recorder; this.start = performance.now()
+          recorder.start(); hint.textContent = 'Записываю…'; actions()
+          setTimeout(() => recorder.state === 'recording' && recorder.stop(), 6000)
+        },
+        async save() {
+          if (navigator.canShare?.({ files: [this.file] })) { try { await navigator.share({ files: [this.file] }) } catch {} return }
+          const a = document.createElement('a'); a.href = URL.createObjectURL(this.file); a.download = this.file.name; a.click()
+        },
+        down() {}, up() {},
+        draw() {
+          const g = this.canvas.getContext('2d'), t = ((performance.now() - this.start) / 1000) % 6
+          const scene = Math.floor(t / 1.5), local = t - scene * 1.5
+          const amp = Math.max(0, 1 - local * 3.2) + (Math.random() < .05 ? .35 : 0) + (local > 1.38 ? .8 : 0)
+          g.fillStyle = '#000'; g.fillRect(0, 0, 720, 1280)
+          if (scene === 0) rgbLogo(g, 360, 600, 520, amp + .03, t)
+          if (scene === 1 || scene === 2) {
+            shoe(g, shoes[scene === 1 ? 1 : 0], 360 + (1 - ease(local * 3)) * 500, 600, 660 * (1 + local * .05), amp)
+            text(g, scene === 1 ? 'Air Jordan 1 Low' : 'ASICS Gel-Nimbus 19', 360, 930, 46, '#fff', 700, amp * 14)
+          }
+          if (scene === 3) {
+            text(g, '−30%', 360, 540, 230, LIME, 900, 3 + amp * 40)
+            rgbLogo(g, 360, 900, 360, amp, t)
+          }
+          g.fillStyle = 'rgba(0,0,0,.16)'
+          for (let y = 0; y < 1280; y += 6) g.fillRect(0, y, 720, 2)
+          text(g, 'пример', 360, 1220, 26, '#55555c', 400)
+          const h = Math.min(H - 210, (W - 40) * 16 / 9), w = h * 9 / 16, x = W / 2 - w / 2, y = 66
+          ctx.drawImage(this.canvas, x, y, w, h)
+          ctx.strokeStyle = this.recorder ? '#ff3b30' : '#26262a'; ctx.lineWidth = 2; ctx.strokeRect(x, y, w, h)
+        },
+      },
+    }
+
+    let mode = null, last = 0, grainFrames = []
+    function go(name) {
+      if (mode?.recorder) mode.recorder = null
+      mode = modes[name]; mode.enter()
+      document.querySelectorAll('.tabs button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.mode === name))
+    }
+    function resize() {
+      dpr = Math.min(devicePixelRatio, 2); W = innerWidth; H = innerHeight
+      stage.width = W * dpr; stage.height = H * dpr
+      mode?.enter()
+    }
+    function loop(now) {
+      const dt = Math.min(.05, (now - last) / 1000); last = now
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H)
+      mode.draw(now / 1000, dt)
+      requestAnimationFrame(loop)
+    }
+    stage.addEventListener('pointerdown', (e) => { stage.setPointerCapture(e.pointerId); mode.down(e.clientX, e.clientY) })
+    stage.addEventListener('pointermove', (e) => mode.move?.(e.clientX, e.clientY))
+    stage.addEventListener('pointerup', () => mode.up())
+    stage.addEventListener('pointercancel', () => mode.up())
+    addEventListener('resize', resize)
+
+    Promise.all([load('icon-512.png'), load('shoe.png'), load('shoe2.png')]).then(([icon, a, b]) => {
+      logo = icon; shoes = [a, b]
+      tints = ['#f00', '#0f0', '#00f'].map((color) => {
+        const c = make(512, 512), g = c.getContext('2d')
+        g.drawImage(icon, 0, 0, 512, 512); g.globalCompositeOperation = 'multiply'; g.fillStyle = color; g.fillRect(0, 0, 512, 512)
+        return c
+      })
+      // плитки логотипа для взрыва: только те, где есть буквы
+      const probe = make(512, 512).getContext('2d'); probe.drawImage(icon, 0, 0, 512, 512)
+      const data = probe.getImageData(0, 0, 512, 512).data
+      tiles = []
+      for (let sy = 16; sy < 512; sy += 32) for (let sx = 16; sx < 512; sx += 32) {
+        let lit = 0
+        for (let y = sy - 12; y < sy + 16; y += 8) for (let x = sx - 12; x < sx + 16; x += 8) if (data[(y * 512 + x) * 4] > 128) lit++
+        if (lit > 2) tiles.push({ sx, sy })
+      }
+      grainFrames = Array.from({ length: 5 }, () => {
+        const c = make(140, 300), g = c.getContext('2d'), image = g.createImageData(140, 300)
+        for (let i = 0; i < image.data.length; i += 4) { const v = 30 + Math.random() * 150; image.data.set([v, v, v + 8, 255], i) }
+        g.putImageData(image, 0, 0)
+        return c
+      })
+      resize(); go('charge'); requestAnimationFrame(loop)
+    })
+  </script>
+</body>
+</html>

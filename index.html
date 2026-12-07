@@ -62,6 +62,9 @@
       button[data-key="fx"][aria-pressed="true"] { transform: scale(1.14); }
       button[data-key="fx"] canvas { border-radius: 10px; }
     }
+    .promo-screen { position: fixed; inset: 0; z-index: 20; background: #000; }
+    .promo-screen iframe { width: 100%; height: 100%; border: 0; display: block; }
+    .promo-screen button { position: absolute; right: 16px; top: calc(14px + env(safe-area-inset-top)); width: 36px; height: 36px; border-radius: 10px; background: #1c1c20; color: #fff; }
   </style>
 </head>
 <body>
@@ -88,6 +91,7 @@
     <div class="segmented">
       <button class="play" aria-label="Запустить эффект" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="icon-play" d="M8 5v14l11-7z"/><path class="icon-pause" d="M9 5v14M15 5v14"/></svg></button>
       <button class="loop" aria-label="Запускать время от времени" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg></button>
+      <button class="promo" aria-label="Промо"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12v9H4v-9M2 7h20v5H2zM12 21V7M12 7H8a2.5 2.5 0 1 1 0-5c3 0 4 5 4 5zm0 0h4a2.5 2.5 0 1 0 0-5c-3 0-4 5-4 5z"/></svg></button>
     </div>
     </div>
     <div class="segmented">
@@ -95,6 +99,20 @@
       <button data-key="theme" data-value="dark" aria-label="Тёмная тема"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a6.4 6.4 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg></button>
     </div>
   </div>
+  <div class="promo-screen" hidden>
+    <iframe title="Промо" allow="web-share"></iframe>
+    <button aria-label="Закрыть"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+  </div>
+  <script>
+    // промо открывается поверх страницы отдельным экраном
+    ;(() => {
+      const screen = document.querySelector('.promo-screen'), frame = screen.querySelector('iframe')
+      const open = (on) => { screen.hidden = !on; frame.src = on ? 'promo.html' : 'about:blank' }
+      document.querySelector('.promo').addEventListener('click', () => open(true))
+      screen.querySelector('button').addEventListener('click', () => open(false))
+      addEventListener('keydown', (e) => { if (e.key === 'Escape' && !screen.hidden) open(false) })
+    })()
+  </script>
   <script>
     // лёгкая обёртка над localStorage: всё состояние страницы в одном ключе
     const store = {
