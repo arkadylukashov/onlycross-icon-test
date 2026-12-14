@@ -15,9 +15,11 @@
     :root[data-theme="dark"] { --bg: #000; --track: #101012; --on: #232326; --text: #a1a1aa; --muted: #4a4a50; --border: #3a3a3c; }
     html, body { height: 100%; margin: 0; background: var(--bg); font-family: -apple-system, sans-serif; }
     body { display: flex; align-items: center; justify-content: center; }
-    .logo { width: 120px; height: 120px; box-sizing: border-box; border: 1px solid var(--border); background: #000; overflow: hidden; }
+    .logo { width: var(--s, 120px); height: var(--s, 120px); box-sizing: border-box; border: 1px solid var(--border); background: #000; overflow: hidden; }
     .logo img { display: block; width: 100%; height: 100%; }
-    :root[data-corners="round"] .logo { border-radius: 27px; }
+    :root[data-corners="round"] .logo { border-radius: calc(var(--s, 120px) * .225); }
+    /* крупная иконка: до 500 px, но не больше экрана */
+    :root[data-size="big"] { --s: max(120px, min(500px, calc(100vw - 24px), calc(100vh - 210px))); }
     .controls { align-items: center; position: fixed; left: 20px; right: 20px; bottom: calc(16px + env(safe-area-inset-bottom)); display: flex; justify-content: center; }
     .segmented { display: flex; gap: 2px; padding: 2px; border-radius: 10px; background: var(--track); }
     button { display: grid; place-items: center; width: 36px; height: 32px; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--muted); cursor: pointer; }
@@ -27,7 +29,7 @@
     .logo img { pointer-events: none; }
     .logo.live { overflow: visible; background: none; border-color: transparent; }
     .logo.live img { visibility: hidden; }
-    .logo canvas { position: absolute; left: -121px; top: -121px; width: 360px; height: 360px; pointer-events: none; }
+    .logo canvas { position: absolute; left: calc(-1px - var(--s, 120px)); top: calc(-1px - var(--s, 120px)); width: calc(var(--s, 120px) * 3); height: calc(var(--s, 120px) * 3); pointer-events: none; }
     button[data-key="fx"] { position: relative; isolation: isolate; width: 44px; height: 44px; overflow: hidden; }
     button[data-key="fx"] canvas { position: absolute; z-index: -1; left: 2px; top: 2px; width: 40px; height: 40px; opacity: .8; }
     button[data-key="fx"] span { position: absolute; right: 3px; top: 3px; min-width: 13px; height: 13px; border-radius: 4px; background: var(--on); color: var(--muted); font: 700 9px/13px -apple-system, sans-serif; text-align: center; }
@@ -102,6 +104,7 @@
       <button class="play" aria-label="Запустить эффект" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="icon-play" d="M8 5v14l11-7z"/><path class="icon-pause" d="M9 5v14M15 5v14"/></svg></button>
       <button class="loop" aria-label="Запускать время от времени" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg></button>
       <button class="promo" aria-label="Промо"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12v9H4v-9M2 7h20v5H2zM12 21V7M12 7H8a2.5 2.5 0 1 1 0-5c3 0 4 5 4 5zm0 0h4a2.5 2.5 0 1 0 0-5c-3 0-4 5-4 5z"/></svg></button>
+      <button class="size" aria-label="Увеличить иконку" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
     </div>
     </div>
     <div class="segmented">
@@ -153,6 +156,8 @@
       buttons.forEach((b) => b.setAttribute('aria-pressed', root.dataset[b.dataset.key] === b.dataset.value))
       document.querySelector('meta[name="theme-color"]').content = root.dataset.theme === 'light' ? '#ffffff' : '#000000'
     }
+    root.dataset.size = store.get('size', 'normal')
+    document.querySelector('.size').setAttribute('aria-pressed', root.dataset.size === 'big')
     set('fx', store.get('fx', '1'))
     set('theme', store.get('theme', 'dark'))
     set('corners', store.get('corners', 'round'))
@@ -1052,9 +1057,21 @@
       box.addEventListener('pointerleave', leave)
       box.addEventListener('pointercancel', leave)
       box.addEventListener('pointerup', (e) => { if (e.pointerType !== 'mouse') leave() })
+      // размер холста под размер иконки: канвас втрое больше неё, потолок 1800 px ради скорости
+      function fit() {
+        const size = Math.min(Math.round(box.offsetWidth * 3 * Math.min(devicePixelRatio, 3)), 1800)
+        if (canvas.width === size) return
+        canvas.width = canvas.height = size; gl.viewport(0, 0, size, size); wake()
+      }
+      const sizeBtn = document.querySelector('.size')
+      sizeBtn.addEventListener('click', () => {
+        const big = root.size !== 'big'
+        root.size = big ? 'big' : 'normal'; store.set('size', root.size); sizeBtn.setAttribute('aria-pressed', big)
+        fit()
+      })
+      addEventListener('resize', fit)
       function init() {
-        const size = Math.round(360 * Math.min(devicePixelRatio, 3))
-        canvas.width = canvas.height = size; gl.viewport(0, 0, size, size)
+        fit()
         gl.bindTexture(gl.TEXTURE_2D, gl.createTexture())
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, img)
         for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v)
