@@ -1065,8 +1065,8 @@
       }
       const sizeBtn = document.querySelector('.size')
       sizeBtn.addEventListener('click', () => {
-        const big = root.size !== 'big'
-        root.size = big ? 'big' : 'normal'; store.set('size', root.size); sizeBtn.setAttribute('aria-pressed', big)
+        const data = document.documentElement.dataset, big = data.size !== 'big'
+        data.size = big ? 'big' : 'normal'; store.set('size', data.size); sizeBtn.setAttribute('aria-pressed', big)
         fit()
       })
       addEventListener('resize', fit)
